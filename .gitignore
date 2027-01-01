@@ -1,0 +1,6 @@
+# Raw Drive downloads (large ~4MB JPEGs) and local scratch outputs
+_raw_drive/
+*.tmp
+.DS_Store
+Thumbs.db
+tests/screenshots/

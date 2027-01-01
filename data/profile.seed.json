@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 2,
+  "cycleStart": "2027-01-01",
+  "cycleEnd": "2027-06-30",
+  "timeZone": "Asia/Kolkata",
+  "name": "Shubham",
+  "age": 18,
+  "sex": "male",
+  "location": "India",
+  "units": "metric",
+  "timeFormat": "24h",
+  "baselineDate": "2026-12-31",
+  "baselineConfirmed": false,
+  "baseline": {
+    "weightKg": 79.1,
+    "heightCm": 170,
+    "heightVerified": false,
+    "waistNavelCm": 98,
+    "waistbandCm": 97,
+    "chestCm": null,
+    "neckCm": null,
+    "shouldersCm": null,
+    "hipsCm": null,
+    "upperArmCm": null,
+    "forearmCm": null,
+    "thighCm": null,
+    "calfCm": null,
+    "dailyStepsApprox": 3000,
+    "measuredBodyFatPct": null,
+    "calculatedBodyFatPct": null,
+    "note": "Self-reported on 31 Dec 2026. Distinct sites: navel 98 cm vs lower waistband 97 cm. Outside Jan–Jun completion totals."
+  },
+  "historyContext": {
+    "sixMonthsPriorWeightNote": "About 64–65 kg six months earlier (historical note only, not a weigh-in).",
+    "unverifiedBodyFatGuessNote": "User guessed 30–35% body fat (unverified). Measured and calculated values start null.",
+    "priorExperience": "Intermittent home training (3–6 months), 15 gym attendance days (leg bias), and 4 hard MMA sessions. Usually trains alone, sometimes with friends or brother. Trainers available.",
+    "currentAbility": "No full floor push-ups yet (partial possible), 0–2 pull-ups, ~20 bodyweight squats, 20–30 s plank, 10–15 s hang historically. No max tests. Start push-ups at a wall.",
+    "recoveryContext": "~3,000 steps/day, 6–7 h sleep, stress sometimes 8.5/10. Early morning or after 9 pm. Avoid late hard workout followed by early hard session."
+  },
+  "goals": [
+    "Feel comfortable with my chest in a T-shirt.",
+    "Lose overall fat and reduce waist size while building muscle.",
+    "Aim for a lean, athletic build, broader shoulders, and better function.",
+    "Protect energy for IPMAT / IIM Indore preparation."
+  ],
+  "preferences": {
+    "chest": "Highest",
+    "forearms": "8.5 / 10",
+    "thighs": "8.5 / 10",
+    "calves": "8.5 / 10",
+    "back": "7 / 10",
+    "shoulders": "7 / 10",
+    "abs": "7 / 10 (visible abs preference, no deadline)",
+    "bicepsTriceps": "6 / 10",
+    "glutesGrip": "5–6 / 10",
+    "traps": "No special preference (note: preferences do not dictate set counts)"
+  },
+  "challengeStartCredits": 15,
+  "challengeTargetCredits": 21,
+  "challengeMinimumMinutes": 45,
+  "treadmillLimitSeconds": 900,
+  "comfortScores": {
+    "treadmill": "Favourite",
+    "cables": "8 / 10",
+    "machines": "7 / 10",
+    "dumbbells": "7 / 10",
+    "barbells": "5.5 / 10",
+    "cycling": "Low priority"
+  },
+  "safetyNote": "Right shoulder knot/pressure history under a back squat bar (resolved in 2–3 min, no swelling). History only, not a diagnosis. Keep back squats, shoulder-pad squats, overhead pressing, dips, and hanging out of the base routine.",
+  "boundaries": "No diet, supplement, or medication prescriptions. No medical record, diagnosis, or medical analytics."
+}

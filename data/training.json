@@ -1,0 +1,361 @@
+{
+  "schemaVersion": 1,
+  "clocks": {
+    "regular": {
+      "label": "Regular · 45 min",
+      "warmupSec": 300,
+      "blockCount": 5,
+      "blockSec": 300,
+      "blockSplit": { "setup": 90, "set1": 45, "rest": 90, "set2": 45, "transition": 30 },
+      "cardioSec": 600,
+      "cooldownSec": 300,
+      "totalSec": 2700
+    },
+    "short": {
+      "label": "Exam Short · 20 min",
+      "warmupSec": 240,
+      "blockCount": 3,
+      "blockSec": 240,
+      "blockSplit": { "setup": 75, "set1": 45, "rest": 90, "set2": 0, "transition": 30 },
+      "cardioSec": 0,
+      "cooldownSec": 240,
+      "totalSec": 1200
+    },
+    "express": {
+      "label": "Exam Express · 15 min",
+      "warmupSec": 240,
+      "blockCount": 3,
+      "blockSec": 180,
+      "blockSplit": { "setup": 60, "set1": 45, "rest": 45, "set2": 0, "transition": 30 },
+      "cardioSec": 0,
+      "cooldownSec": 120,
+      "totalSec": 900
+    },
+    "recovery45": {
+      "label": "Easy Visit R · 45 min",
+      "warmupSec": 300,
+      "treadmillMaxSec": 900,
+      "walkRoundsSec": 600,
+      "walkRoundsDetail": "2 × (4 min easy walk + 1 min pause)",
+      "mobilitySec": 600,
+      "mobilityDetail": "2 × (1 min ankle · 1 min march · 1 min easy hip · 1 min quiet breathing · 1 min rest). Optional trainer tour replaces this block.",
+      "cooldownSec": 300,
+      "totalSec": 2700
+    },
+    "recovery20": {
+      "label": "Easy Visit R20 · 20 min",
+      "warmupSec": 240,
+      "treadmillMaxSec": 720,
+      "walkRoundsSec": 0,
+      "mobilitySec": 0,
+      "cooldownSec": 240,
+      "totalSec": 1200
+    },
+    "recovery15": {
+      "label": "Easy Visit R15 · 15 min",
+      "warmupSec": 180,
+      "treadmillMaxSec": 540,
+      "walkRoundsSec": 0,
+      "mobilitySec": 0,
+      "cooldownSec": 180,
+      "totalSec": 900
+    }
+  },
+  "templates": {
+    "R": {
+      "code": "R",
+      "title": "Easy walking & recovery",
+      "shortTitle": "Easy visit",
+      "type": "recovery",
+      "slots": [],
+      "description": "5 min gentle floor walk, up to 15 min treadmill/flat walk, 2 × (4 min walk + 1 min rest), 10 min easy movement (or trainer tour), 5 min slow down."
+    },
+    "L1": {
+      "code": "L1",
+      "title": "Lower body & core (gentle)",
+      "shortTitle": "L1 · Lower & core",
+      "type": "strength",
+      "defaultSets": 1,
+      "slots": ["sit_to_stand", "seated_leg_curl", "seated_heel_raise", "floor_glute_bridge", "seated_march"]
+    },
+    "L2": {
+      "code": "L2",
+      "title": "Lower body & core (gentle)",
+      "shortTitle": "L2 · Lower & core",
+      "type": "strength",
+      "defaultSets": 1,
+      "slots": ["sit_to_stand", "seated_calf_raise", "alt_heel_taps", "seated_leg_curl", "floor_glute_bridge"]
+    },
+    "A": {
+      "code": "A",
+      "title": "Leg press & chest press",
+      "shortTitle": "A · Full body",
+      "type": "strength",
+      "defaultSets": 2,
+      "slots": ["angled_leg_press", "seated_chest_press", "supported_row", "seated_leg_curl", "alt_heel_taps"]
+    },
+    "B": {
+      "code": "B",
+      "title": "Pulldown & wall push-up",
+      "shortTitle": "B · Full body",
+      "type": "strength",
+      "defaultSets": 2,
+      "slots": ["sit_to_stand", "lever_lat_pulldown", "wall_push_up", "seated_calf_raise", "seated_hammer_curl"]
+    },
+    "C": {
+      "code": "C",
+      "title": "Row & press",
+      "shortTitle": "C · Full body",
+      "type": "strength",
+      "defaultSets": 2,
+      "slots": ["leg_extension", "supported_row", "seated_chest_press", "floor_glute_bridge", "wrist_extension"]
+    }
+  },
+  "movements": {
+    "easy_flat_walk": {
+      "id": "easy_flat_walk", "name": "Easy flat walk", "station": "floor", "machineId": null,
+      "repsText": "45 s", "repMin": 1, "repMax": 1, "perSide": false, "isTime": true, "unloadedDefault": true,
+      "purpose": "Keep moving gently without strain or queue wait.",
+      "setup": "Pick a clear, flat walking route away from benches.",
+      "start": "Stand relaxed with shoulders down.",
+      "motion": "Walk at a pace where you can speak full sentences.",
+      "breathing": "Easy nasal or relaxed mouth breathing.",
+      "mistake": "Turning recovery walking into a speed race.",
+      "stopCue": "Stop and rest if dizzy, breathless, or in pain.",
+      "keyCue": "Keep a pace that allows full sentences. Use a clear route.",
+      "substitute": null, "diagram": "walk"
+    },
+    "sit_to_stand": {
+      "id": "sit_to_stand", "name": "Chair sit-to-stand", "station": "stable chair", "machineId": "M01",
+      "repsText": "8–10", "repMin": 8, "repMax": 10, "perSide": false, "unloadedDefault": true,
+      "purpose": "Build safe thigh and hip strength with control.",
+      "setup": "Use a stable, secured seat at about knee height. Check it cannot slide.",
+      "start": "Feet flat, hip-width apart, chest tall, hands free.",
+      "motion": "Stand tall smoothly, pause, and lower slowly under control.",
+      "breathing": "Exhale as you stand up; inhale as you sit down.",
+      "mistake": "Plopping back onto the seat or swinging forward.",
+      "stopCue": "Stop if knees hurt sharply or you lose balance.",
+      "keyCue": "Use a stable, secured seat. Feet flat, stand tall and lower slowly. Keep hands free.",
+      "substitute": "easy_flat_walk", "diagram": "sit_to_stand"
+    },
+    "seated_leg_curl": {
+      "id": "seated_leg_curl", "name": "Seated leg curl", "station": "M06", "machineId": "M06",
+      "repsText": "8–12", "repMin": 8, "repMax": 12, "perSide": false, "unloadedDefault": false,
+      "purpose": "Strengthen the back of your thighs (hamstrings).",
+      "setup": "Line knees up with the pivot, hips down, lock thigh pad snugly. (Note: M06 photo shows the sticker label.)",
+      "start": "Feet on roller, torso upright against the backrest.",
+      "motion": "Bend knees smoothly and return slowly without slamming the stack.",
+      "breathing": "Exhale as you curl down; inhale as you return.",
+      "mistake": "Lifting hips off the seat or letting weights drop.",
+      "stopCue": "Stop for cramping, sharp knee pain, or shifted pad.",
+      "keyCue": "Line knees up with the pivot, hips down. Bend knees smoothly and return slowly.",
+      "substitute": "floor_glute_bridge", "diagram": null
+    },
+    "seated_calf_raise": {
+      "id": "seated_calf_raise", "name": "Seated calf raise", "station": "M12", "machineId": "M12",
+      "repsText": "10–12", "repMin": 10, "repMax": 12, "perSide": false, "unloadedDefault": false,
+      "purpose": "Build calf strength and ankle stability.",
+      "setup": "Confirm knee pads, foot support, and safety release lever before loading.",
+      "start": "Balls of feet on edge, heels comfortable — no forced deep drop.",
+      "motion": "Rise smoothly, pause briefly, and lower with control.",
+      "breathing": "Exhale pressing up; inhale lowering down.",
+      "mistake": "Bouncing fast at the bottom.",
+      "stopCue": "Stop if Achilles or knee pad feels uncomfortable.",
+      "keyCue": "Start with heels comfortable, rise slowly, pause and lower with control. Check the release.",
+      "substitute": "seated_heel_raise", "diagram": null
+    },
+    "seated_heel_raise": {
+      "id": "seated_heel_raise", "name": "Seated heel raise", "station": "stable chair", "machineId": "M01",
+      "repsText": "10–12", "repMin": 10, "repMax": 12, "perSide": false, "unloadedDefault": true,
+      "purpose": "Gentle calf finisher with zero setup wait.",
+      "setup": "Sit upright on a sturdy chair with feet flat.",
+      "start": "Knees over ankles, hands resting lightly on thighs.",
+      "motion": "Raise both heels smoothly and lower slowly without bouncing.",
+      "breathing": "Exhale rising; inhale lowering.",
+      "mistake": "Dropping heels rapidly onto the floor.",
+      "stopCue": "Stop if calf cramps or ankle pinches.",
+      "keyCue": "Sit tall with feet flat. Raise both heels and lower slowly without bouncing.",
+      "substitute": "easy_flat_walk", "diagram": "heel_raise"
+    },
+    "floor_glute_bridge": {
+      "id": "floor_glute_bridge", "name": "Floor glute bridge", "station": "mat", "machineId": null,
+      "repsText": "8–10", "repMin": 8, "repMax": 10, "perSide": false, "unloadedDefault": true,
+      "purpose": "Strengthen glutes and hamstrings with zero shoulder load.",
+      "setup": "Lie on a clean mat away from busy traffic.",
+      "start": "Feet flat, knees bent, arms resting relaxed beside you.",
+      "motion": "Lift hips by squeezing glutes. Stop before the lower back arches.",
+      "breathing": "Exhale lifting up; inhale lowering slowly.",
+      "mistake": "Overarching the lower back at the top.",
+      "stopCue": "Stop for lower-back pinch or hamstring cramp.",
+      "keyCue": "Feet flat and knees bent. Lift hips by squeezing the glutes. Stop before the back arches.",
+      "substitute": "sit_to_stand", "diagram": "glute_bridge"
+    },
+    "alt_heel_taps": {
+      "id": "alt_heel_taps", "name": "Alternating heel taps", "station": "mat", "machineId": null,
+      "repsText": "5 / side", "repMin": 5, "repMax": 5, "perSide": true, "unloadedDefault": true,
+      "purpose": "Build steady core control without neck or shoulder stress.",
+      "setup": "Lie flat on a mat with lower back gently resting down.",
+      "start": "Knees bent above hips, arms relaxed by your sides.",
+      "motion": "Lower one heel slowly to lightly tap the floor, return, switch sides.",
+      "breathing": "Exhale as heel lowers; inhale as knee returns.",
+      "mistake": "Letting the lower back arch off the mat.",
+      "stopCue": "Stop or shorten range if the back pulls.",
+      "keyCue": "Lie on the back, knees bent above hips, arms relaxed. Tap one heel at a time. Keep the lower back steady.",
+      "substitute": "seated_march", "diagram": "heel_taps"
+    },
+    "seated_march": {
+      "id": "seated_march", "name": "Seated march", "station": "stable chair", "machineId": "M01",
+      "repsText": "5 / side", "repMin": 5, "repMax": 5, "perSide": true, "unloadedDefault": true,
+      "purpose": "Easy upright core and hip activation.",
+      "setup": "Sit tall on a sturdy bench or chair.",
+      "start": "Feet flat, shoulders relaxed, gentle brace.",
+      "motion": "Raise one knee slightly without rocking back, lower, switch sides.",
+      "breathing": "Exhale lifting knee; inhale setting down.",
+      "mistake": "Leaning backward to hoist the leg higher.",
+      "stopCue": "Stop if hip flexor pinches.",
+      "keyCue": "Sit upright on a stable seat. Raise one knee a little and switch sides without rocking.",
+      "substitute": "easy_flat_walk", "diagram": "seated_march"
+    },
+    "angled_leg_press": {
+      "id": "angled_leg_press", "name": "Angled leg press", "station": "M11", "machineId": "M11",
+      "repsText": "8–10", "repMin": 8, "repMax": 10, "perSide": false, "unloadedDefault": false,
+      "purpose": "Safe primary leg push with zero bar pressure on your shoulder.",
+      "setup": "Check both safety stops with a trainer first. Empty sled can be heavy — never force a minimum.",
+      "start": "Back and hips glued to pad, feet mid-platform, knees tracking toes.",
+      "motion": "Press smoothly without locking knees; lower only while hips stay flat.",
+      "breathing": "Exhale pushing away; inhale returning slowly.",
+      "mistake": "Going so deep that hips curl off the pad, or locking knees hard.",
+      "stopCue": "Re-rack onto stops if hips lift or knee/back feels sharp.",
+      "keyCue": "Have the stops checked. Keep hips on the pad and knees tracking over feet. Avoid locking out or going too deep.",
+      "substitute": "sit_to_stand", "diagram": null
+    },
+    "seated_chest_press": {
+      "id": "seated_chest_press", "name": "Seated chest press", "station": "M03", "machineId": "M03",
+      "repsText": "8–10", "repMin": 8, "repMax": 10, "perSide": false, "unloadedDefault": false,
+      "purpose": "Develop chest and pushing strength with fixed stability.",
+      "setup": "Confirm handles sit at mid-chest and move forward cleanly.",
+      "start": "Shoulders relaxed down against pad, wrists straight, feet flat.",
+      "motion": "Press smoothly in a short, comfortable range; return under control.",
+      "breathing": "Exhale pressing forward; inhale returning.",
+      "mistake": "Shrugging shoulders up or letting elbows drop too far behind.",
+      "stopCue": "Stop immediately if right shoulder feels any knot or pinch.",
+      "keyCue": "Check handles at mid-chest. Keep wrists straight and shoulders relaxed against the pad. Use a short, comfortable range.",
+      "substitute": "wall_push_up", "diagram": null
+    },
+    "supported_row": {
+      "id": "supported_row", "name": "Supported machine row", "station": "M07", "machineId": "M07",
+      "repsText": "8–12", "repMin": 8, "repMax": 12, "perSide": false, "unloadedDefault": false,
+      "purpose": "Strengthen upper back and balance chest work.",
+      "setup": "Only after trainer confirms M07 model, chest pad, and load basis.",
+      "start": "Chest against support pad, shoulders relaxed, neutral wrists.",
+      "motion": "Pull handles towards lower ribs without shrugging; return slowly.",
+      "breathing": "Exhale pulling; inhale returning.",
+      "mistake": "Shrugging toward ears or jerking backward.",
+      "stopCue": "Stop if shoulder pinches or ID is still unconfirmed.",
+      "keyCue": "Only after identification and setup. Keep chest on the support, pull towards ribs without shrugging, return slowly.",
+      "substitute": "cable_row", "diagram": null
+    },
+    "cable_row": {
+      "id": "cable_row", "name": "Cable row", "station": "M19", "machineId": "M19",
+      "repsText": "8–12", "repMin": 8, "repMax": 12, "perSide": false, "unloadedDefault": false,
+      "purpose": "Alternative back pull using M19 cable tower.",
+      "setup": "Only use a trainer-taught stable row setup; verify pin and clip lock.",
+      "start": "Tall posture, still torso, slight bend in knees.",
+      "motion": "Pull to ribs smoothly, pause, return under control.",
+      "breathing": "Exhale pulling; inhale releasing forward.",
+      "mistake": "Swinging lower back to pull heavier weight.",
+      "stopCue": "Stop if setup feels unsteady or clip isn't locked.",
+      "keyCue": "Use only a trainer-taught stable row setup. Pull to the ribs with a still torso. Return under control.",
+      "substitute": "lever_lat_pulldown", "diagram": null
+    },
+    "lever_lat_pulldown": {
+      "id": "lever_lat_pulldown", "name": "Lever lat pulldown", "station": "M09", "machineId": "M09",
+      "repsText": "8–10", "repMin": 8, "repMax": 10, "perSide": false, "unloadedDefault": false,
+      "purpose": "Build upper-back width safely in front of the body.",
+      "setup": "Secure thigh pad snugly and confirm a pain-free overhead reach.",
+      "start": "Sit tall, grip handles evenly, shoulders down.",
+      "motion": "Pull elbows down in front of your torso (never behind neck). Return smoothly.",
+      "breathing": "Exhale pulling down; inhale guiding up.",
+      "mistake": "Leaning way back or forcing a painful high stretch.",
+      "stopCue": "Stop if overhead position triggers right shoulder pain.",
+      "keyCue": "Secure thighs. Pull elbows down in front of the body, never behind the neck. Use only a comfortable overhead reach.",
+      "substitute": "supported_row", "diagram": null
+    },
+    "wall_push_up": {
+      "id": "wall_push_up", "name": "Wall push-up", "station": "wall", "machineId": null,
+      "repsText": "6–10", "repMin": 6, "repMax": 10, "perSide": false, "unloadedDefault": true,
+      "purpose": "Progressive, shoulder-kind push-up starting point.",
+      "setup": "Use a solid flat wall at chest height.",
+      "start": "Hands shoulder-width, body straight, step closer to make it easier.",
+      "motion": "Lower chest smoothly toward wall with elbows slightly tucked, push back.",
+      "breathing": "Exhale pushing away; inhale lowering in.",
+      "mistake": "Flaring elbows straight out or sagging hips.",
+      "stopCue": "Stop if wrists or shoulder pinch.",
+      "keyCue": "Use a solid wall at chest height. Keep body straight and elbows slightly tucked. Move feet closer to make it easier.",
+      "substitute": "seated_chest_press", "diagram": "wall_push_up"
+    },
+    "seated_hammer_curl": {
+      "id": "seated_hammer_curl", "name": "Seated hammer curl", "station": "M05", "machineId": "M05",
+      "repsText": "8–10", "repMin": 8, "repMax": 10, "perSide": false, "unloadedDefault": false,
+      "purpose": "Build forearm and biceps strength without swinging.",
+      "setup": "Pick light matched dumbbells (log kg per hand separately).",
+      "start": "Sit upright, palms facing in, wrists straight, elbows close to sides.",
+      "motion": "Curl both hands together smoothly; lower slowly.",
+      "breathing": "Exhale curling up; inhale lowering.",
+      "mistake": "Swinging shoulders or arching lower back.",
+      "stopCue": "Stop if elbow tendon or wrist aches.",
+      "keyCue": "Start very light, palms facing in, wrists straight and elbows still. Curl both hands together without swinging.",
+      "substitute": "easy_flat_walk", "diagram": null
+    },
+    "leg_extension": {
+      "id": "leg_extension", "name": "Leg extension", "station": "M10", "machineId": "M10",
+      "repsText": "8–12", "repMin": 8, "repMax": 12, "perSide": false, "unloadedDefault": false,
+      "purpose": "Focus on front thigh strength with back supported.",
+      "setup": "Align knees with machine pivot and set roller just above ankles. (M10 photo is the sticker label.)",
+      "start": "Back snug against pad, hands light on side handles.",
+      "motion": "Extend smoothly without kicking or snapping knees; lower slowly.",
+      "breathing": "Exhale extending up; inhale lowering down.",
+      "mistake": "Kicking fast using momentum.",
+      "stopCue": "Stop if front knee aches sharply.",
+      "keyCue": "Match knees to the pivot, set the roller above the ankles. Extend smoothly without kicking or snapping the knees.",
+      "substitute": "sit_to_stand", "diagram": null
+    },
+    "wrist_extension": {
+      "id": "wrist_extension", "name": "Supported wrist extension", "station": "M05", "machineId": "M05",
+      "repsText": "8–10", "repMin": 8, "repMax": 10, "perSide": false, "unloadedDefault": true,
+      "purpose": "Build forearm strength starting with zero load.",
+      "setup": "Sit with forearms resting flat on thighs, palms facing down.",
+      "start": "Use no weight first; wrists slightly past knees.",
+      "motion": "Lift backs of hands gently upward, pause, lower slowly.",
+      "breathing": "Exhale lifting; inhale lowering.",
+      "mistake": "Starting too heavy or lifting forearms off thighs.",
+      "stopCue": "Stop for wrist pinching or forearm sharpness.",
+      "keyCue": "Sit with forearms supported on thighs, palms down. Use no weight first. Lift both hands a little, then lower slowly.",
+      "substitute": "easy_flat_walk", "diagram": "wrist_ext"
+    },
+    "m15_trial": {
+      "id": "m15_trial", "name": "Supervised dip orientation", "station": "M15", "machineId": "M15",
+      "repsText": "up to 5", "repMin": 1, "repMax": 5, "perSide": false, "unloadedDefault": true,
+      "isOptionalTrial": true,
+      "purpose": "Optional trainer-led trial on Feb 10 & Feb 24 replacing wall push-up only if verified and pain-free.",
+      "setup": "Trainer must confirm machine identity, seat/thigh pad lock, exit, and lightest easy setting.",
+      "start": "Only try if shoulder feels completely normal today.",
+      "motion": "No deep stretch. Up to 5 easy, controlled reps — observation alone counts separately.",
+      "breathing": "Exhale pressing down; inhale returning slowly.",
+      "mistake": "Forcing a loaded trial without a trainer or through discomfort.",
+      "stopCue": "Skip immediately if setup feels awkward or shoulder hurts.",
+      "keyCue": "Only if the trainer confirms the machine, the shoulder is well and the minimum resistance is easy. No deep stretch.",
+      "substitute": "wall_push_up", "diagram": null
+    }
+  },
+  "orientationSchedule": [
+    { "weekStart": "2027-01-11", "tuesday": ["M01", "M05"], "thursday": ["M06", "M10"], "focus": "Learning week (1 easy set)" },
+    { "weekStart": "2027-01-18", "tuesday": ["M11", "M12"], "thursday": ["M03", "M20"], "focus": "Allow 2nd set if form & energy good" },
+    { "weekStart": "2027-01-25", "tuesday": ["M07", "M09"], "thursday": ["M19", "M08"], "focus": "Allow 2nd set if form & energy good" },
+    { "weekStart": "2027-02-01", "tuesday": ["M02", "M17"], "thursday": ["M13", "M14"], "focus": "Review settings · keep or reduce volume" },
+    { "weekStart": "2027-02-08", "tuesday": ["M16", "M25"], "thursday": ["M15", "M18"], "focus": "Build slowly if ready · M15 trial Wed 10 Feb" },
+    { "weekStart": "2027-02-15", "tuesday": ["M21", "M22"], "thursday": ["M04", "M23"], "focus": "Build slowly if ready" },
+    { "weekStart": "2027-02-22", "tuesday": ["M15", "M07"], "thursday": ["M19", "M24"], "focus": "Practise exam rhythm · M15 trial Wed 24 Feb" }
+  ],
+  "m15TrialDates": ["2027-02-10", "2027-02-24"]
+}

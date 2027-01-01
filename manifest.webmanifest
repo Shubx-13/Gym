@@ -1,0 +1,25 @@
+{
+  "name": "GYM · 1 Jan – 30 Jun 2027",
+  "short_name": "GYM 2027",
+  "description": "Personal mobile-first gym log, safety-first training clock, equipment diary, and IIM Indore Why board.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b0e11",
+  "theme_color": "#0f1014",
+  "icons": [
+    {
+      "src": "assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

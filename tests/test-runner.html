@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>GYM 2027 — Automated Test Suite</title>
+  <style>
+    body { background:#0b0e11; color:#f6f3ee; font-family:system-ui,sans-serif; padding:20px; line-height:1.5; }
+    .pass { color:#4ade80; font-weight:700; }
+    .fail { color:#ff5c66; font-weight:700; }
+    pre { background:#14181e; padding:12px; border-radius:10px; overflow:auto; }
+  </style>
+</head>
+<body>
+  <h1>GYM 2027 · Automated Verification</h1>
+  <div id="summary">Running…</div>
+  <ul id="results"></ul>
+  <script type="module">
+    import {
+      getIstParts, getCycleStatus, computeChallengeState,
+      calculateNavyBodyFat, evaluateSafetyCheck, getNextStrengthLetter,
+      getFlexWeekMeta, checkSchedulingConflicts, buildSessionPlan,
+      getSafeBusySubstitute, computeLiveTimer, suggestNextLoad,
+      computeFixedAdherence, computeFlexibleWeekSummary, escapeHtml,
+      computeMuscleLoadMap, computeAchievementBadges, getMoveMuscleGroup,
+      TREADMILL_MAX_SEC
+    } from "../js/core.js";
+    import { validateBackupObject } from "../js/storage.js";
+
+    const results = [];
+    const assert = (name, cond, detail = "") => results.push({ name, ok: Boolean(cond), detail });
+
+    async function run() {
+      const [cal, trn, eq, prof] = await Promise.all([
+        fetch("../data/calendar.json").then((r) => r.json()),
+        fetch("../data/training.json").then((r) => r.json()),
+        fetch("../data/equipment.json").then((r) => r.json()),
+        fetch("../data/profile.seed.json").then((r) => r.json())
+      ]);
+
+      // 1. Dates
+      const uniqueDates = new Set(cal.days.map((d) => d.date));
+      const sundays = cal.days.filter((d) => d.weeklyCheckIn);
+      const monthlies = cal.days.filter((d) => d.monthlyCheckIn);
+      const july = cal.days.filter((d) => d.date.startsWith("2027-07"));
+      assert("Dates: 181 unique days", uniqueDates.size === 181, `got ${uniqueDates.size}`);
+      assert("Dates: 26 Sundays", sundays.length === 26, `got ${sundays.length}`);
+      assert("Dates: 6 first-Sunday monthly check-ins", monthlies.length === 6, monthlies.map((m) => m.date).join(","));
+      assert("Dates: 30 June review present & no July workouts", cal.days[cal.days.length - 1].finalReview && july.length === 0);
+      assert("Dates: IST midnight boundary 31 Dec 2026 23:59 -> 1 Jan 2027 00:00",
+        getIstParts(Date.parse("2026-12-31T18:29:59Z")).dateKey === "2026-12-31" &&
+        getIstParts(Date.parse("2026-12-31T18:30:00Z")).dateKey === "2027-01-01" &&
+        getIstParts(Date.parse("2027-02-28T18:30:00Z")).dateKey === "2027-03-01" &&
+        getIstParts(Date.parse("2027-06-30T18:30:00Z")).dateKey === "2027-07-01");
+      assert("Dates: cycle clamp before/after",
+        getCycleStatus("2026-12-31").dayNumber === 0 &&
+        getCycleStatus("2027-01-01").dayNumber === 1 &&
+        getCycleStatus("2027-06-30").dayNumber === 181 &&
+        getCycleStatus("2027-07-01").dayNumber === 181);
+
+      // 2. Attendance
+      const sixVisits = ["2027-01-01","2027-01-02","2027-01-04","2027-01-05","2027-01-06","2027-01-07"].map((d) => ({ date: d, gymConfirmed: true }));
+      const dupAndSun = [...sixVisits, { date: "2027-01-01", gymConfirmed: true }, { date: "2027-01-03", gymConfirmed: true }, { date: "2027-01-08", gymConfirmed: false }];
+      assert("Attendance: 6 valid visits move 15 -> 21", computeChallengeState(sixVisits, "2027-01-07").creditedCount === 21);
+      assert("Attendance: duplicate, Sunday, unconfirmed ignored", computeChallengeState(dupAndSun, "2027-01-08").creditedCount === 21);
+      assert("Attendance: Jan 7 shows Day 21 expected only when count is 20",
+        computeChallengeState(sixVisits.slice(0, 5), "2027-01-07").bannerText.includes("Day 21 expected today") &&
+        !computeChallengeState(sixVisits.slice(0, 4), "2027-01-07").bannerText.includes("Day 21 expected today"));
+      assert("Attendance: removing credit recalculates", computeChallengeState(sixVisits.slice(0, 5), "2027-01-07").creditedCount === 20);
+
+      // 3. Fixed weeks
+      const p2Days = cal.days.filter((d) => d.phase === 2);
+      const p2Weeks = Array.from(new Set(p2Days.map((d) => d.weekId)));
+      const p2Ok = p2Weeks.length === 7 && p2Weeks.every((wk) => {
+        const wd = p2Days.filter((d) => d.weekId === wk);
+        return wd.filter((d) => ["A","B","C"].includes(d.plannedSlot)).length === 3 &&
+               wd.filter((d) => d.plannedSlot === "R").length === 2 &&
+               wd.filter((d) => d.plannedSlot === "REST").length === 2;
+      });
+      assert("Fixed weeks: all 7 weeks have 3 strength, 2 easy, 2 rest", p2Ok);
+      const m15Days = cal.days.filter((d) => d.m15TrialOpportunity).map((d) => d.date);
+      assert("Fixed weeks: M15 trials on 10 & 24 Feb", m15Days.join(",") === "2027-02-10,2027-02-24");
+
+      // 4. Flexible weeks
+      assert("Flexible weeks: Wk1=3, Wk2=4, Wk3=3, Wk5 starts 29 Mar, Wk18=2",
+        getFlexWeekMeta("2027-03-01").target === 3 &&
+        getFlexWeekMeta("2027-03-08").target === 4 &&
+        getFlexWeekMeta("2027-03-15").target === 3 &&
+        getFlexWeekMeta("2027-03-29").weekNumber === 5 &&
+        getFlexWeekMeta("2027-04-02").weekNumber === 5 &&
+        getFlexWeekMeta("2027-06-28").weekNumber === 18 &&
+        getFlexWeekMeta("2027-06-28").target === 2);
+      const sunMonWarn = checkSchedulingConflicts("2027-03-08", "B", [{ date: "2027-03-07", sessionCode: "A", status: "completed" }], {});
+      assert("Flexible weeks: Sun->Mon full-body triggers recovery warning", sunMonWarn.length > 0, sunMonWarn[0]);
+      assert("Flexible weeks: R does not advance strength letter",
+        getNextStrengthLetter([{ date: "2027-03-01", sessionCode: "A", status: "completed" }, { date: "2027-03-02", sessionCode: "R", status: "completed" }]) === "B");
+
+      // 5. Durations & Timer
+      assert("Durations: Strength 45/20/15 = 2700/1200/900s",
+        buildSessionPlan("A", "regular", trn).totalSec === 2700 &&
+        buildSessionPlan("A", "short", trn).totalSec === 1200 &&
+        buildSessionPlan("A", "express", trn).totalSec === 900);
+      assert("Durations: Recovery 45/20/15 = 2700/1200/900s",
+        buildSessionPlan("R", "regular", trn).totalSec === 2700 &&
+        buildSessionPlan("R", "short", trn).totalSec === 1200 &&
+        buildSessionPlan("R", "express", trn).totalSec === 900);
+      const cp = { startedAtMs: 0, visitDeadlineMs: 2700000, isPaused: true, pausedAtMs: 100000, accumulatedPausedMs: 0, restDeadlineMs: 650000, treadmillAccumulatedSec: 880, treadmillSegmentStartedMs: 600000 };
+      const tm = computeLiveTimer(cp, 700000); // 10 min locked/paused later
+      assert("Timer: pause does not expand deadline & treadmill caps at 900s",
+        tm.visitRemainingSec === 2000 && tm.activeElapsedSec === 100 && tm.treadmillUsedSec <= TREADMILL_MAX_SEC && tm.restRemainingSec === 0);
+      const subDup = getSafeBusySubstitute("seated_leg_curl", trn, ["seated_leg_curl", "floor_glute_bridge"]);
+      assert("Busy swap avoids duplicate exercise", subDup.moveId === "easy_flat_walk", subDup.moveId);
+
+      // 6. Safety & Progression
+      assert("Safety: missing info never clear", evaluateSafetyCheck({}).clear === false);
+      assert("Safety: red flag stops urgently with no bypass",
+        evaluateSafetyCheck({ redFlags: ["chest"] }).status === "urgent" && !evaluateSafetyCheck({ redFlags: ["chest"] }).allowBypass);
+      assert("Safety: shoulder pain blocks provocative lift", evaluateSafetyCheck({ painToday: "yes_shoulder", shoulderNormal: "no" }).status === "shoulder_caution");
+      assert("Progression: blocked on short session/pain/unclear unit",
+        !suggestNextLoad([{ isShort: true, loadBasis: "stack", allRegularSetsDone: true, formControlled: true, minReps: 10, minRir: 3, weight: 20 }], 10, "stack").suggestIncrease &&
+        !suggestNextLoad([{ loadBasis: "unknown", allRegularSetsDone: true, formControlled: true, minReps: 10, minRir: 3, weight: 20 }], 10, "unknown").suggestIncrease);
+      assert("Progression: suggests increase after 2 clean full sessions at top reps & RIR>=2",
+        suggestNextLoad([
+          { loadBasis: "stack", allRegularSetsDone: true, formControlled: true, minReps: 10, minRir: 2, weight: 20 },
+          { loadBasis: "stack", allRegularSetsDone: true, formControlled: true, minReps: 10, minRir: 3, weight: 20 }
+        ], 10, "stack").suggestIncrease === true);
+
+      // 7. Calculator
+      const bfTest = calculateNavyBodyFat({ heightCm: 170, navelCm: 90, neckCm: 38 });
+      const bfBase = calculateNavyBodyFat({ heightCm: prof.baseline.heightCm, navelCm: prof.baseline.waistNavelCm, neckCm: prof.baseline.neckCm });
+      assert("Calculator: 170/90/38 -> 21.7%", bfTest.value === 21.7, `got ${bfTest.value}`);
+      assert("Calculator: baseline with no neck returns null", bfBase.value === null);
+      assert("Calculator: A <= N and inches rejected",
+        calculateNavyBodyFat({ heightCm: 170, navelCm: 38, neckCm: 40 }).value === null &&
+        calculateNavyBodyFat({ heightCm: 67, navelCm: 35, neckCm: 15 }).value === null);
+
+      // 8. Records validation & XSS
+      assert("Backup: rejects invalid file safely", validateBackupObject({ bad: true }).ok === false);
+      assert("Backup: validates clean backup schema", validateBackupObject({ app: "gym2027", stores: { workouts: [{ date: "2027-01-02" }] } }).ok === true);
+      assert("Security: escapeHtml neutralizes script tags", !escapeHtml("<script>alert(1)<\/script>").includes("<script>"));
+
+      // 9. Adherence zero-safe & Media
+      assert("Adherence: zero due slots returns null pct", computeFixedAdherence(cal.days, [], "2026-12-31").pct === null);
+      assert("Adherence: flex week summary works", computeFlexibleWeekSummary(cal.days.filter((d) => d.weekId === "2027-03-01"), [{ date: "2027-03-01", sessionCode: "A", status: "completed" }]).completed === 1);
+      const eqIds = new Set(eq.machines.map((m) => m.id));
+      assert("Media: 25 distinct IDs M01–M25 with dual & label flags", eqIds.size === 25 && eq.machines.find((m) => m.id === "M04").isDualMachine && eq.machines.find((m) => m.id === "M06").isLabelPhoto);
+
+      // 10. Muscle Heatmap, Target Muscles & Achievement Badges
+      const loadMap = computeMuscleLoadMap([{ date: "2027-01-05", moveId: "seated_chest_press" }], "2027-01-06");
+      const badges = computeAchievementBadges({ workouts: [{ status: "completed", durationMode: "short" }], challenge: { completed: false }, measurements: [{ type: "monthly" }], equipmentMeta: { M15: { m15Status: "observed" } }, todayKey: "2027-01-06" });
+      assert("Muscles & Badges: primary/secondary load map + honest badges",
+        getMoveMuscleGroup("seated_chest_press").primary === "Chest" &&
+        loadMap.Chest.sets === 1 && loadMap.Arms.sets === 0.5 &&
+        loadMap.Shoulders.caution.includes("right shoulder") &&
+        badges.find((b) => b.id === "day1").earned && badges.find((b) => b.id === "exam").earned && !badges.find((b) => b.id === "chal21").earned);
+
+      const passed = results.filter((r) => r.ok).length;
+      const failed = results.filter((r) => !r.ok).length;
+      document.getElementById("summary").innerHTML = `<span class="${failed ? "fail" : "pass"}">${passed}/${results.length} passed (${failed} failed)</span>`;
+      document.getElementById("results").innerHTML = results.map((r) => `<li class="${r.ok ? "pass" : "fail"}">${r.ok ? "PASS" : "FAIL"} · ${r.name}${r.detail ? ` — ${r.detail}` : ""}</li>`).join("");
+      window.__TEST_SUMMARY__ = { passed, failed, total: results.length, results };
+    }
+    run().catch((e) => {
+      document.getElementById("summary").textContent = "ERROR: " + e.message;
+      window.__TEST_SUMMARY__ = { passed: 0, failed: 1, error: e.message };
+    });
+  </script>
+</body>
+</html>

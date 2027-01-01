@@ -1,0 +1,52 @@
+/* ==========================================================================
+   GYM 2027 — Study & Resume Burnt-Orange Liquid Glass Tokens
+   ========================================================================== */
+
+:root {
+  /* Core burnt-orange & obsidian palette matching Study & Resume */
+  --bg-obsidian: #130d10;
+  --bg-graphite: #1b1317;
+  --bg-elevated: #24191e;
+
+  --accent: #e86a33;          /* Signature burnt orange */
+  --accent-bright: #fb923c;   /* Sunset bright orange */
+  --marigold: #fbbf24;        /* Gold secondary highlight */
+  --sandstone: #e5a97c;       /* Warm sandstone caption */
+  --wildflower-rose: #f472b6; /* Subtle rose accent */
+  --meadow-emerald: #34d399;  /* Strictly for completed ticks */
+  --sky-cyan: #38bdf8;        /* Recovery / easy R sessions */
+  --danger-coral: #fb7185;    /* Safety warnings / Stop */
+
+  --text-primary: #fffaf4;
+  --text-secondary: rgba(255, 244, 232, 0.84);
+  --text-muted: rgba(255, 240, 224, 0.58);
+
+  /* Glass surface tokens */
+  --glass-alpha: 0.34;
+  --blur-px: 13px;
+  --scrim-alpha: 0.34;
+  --glass-border: rgba(255, 236, 214, 0.24);
+  --glass-border-strong: rgba(251, 146, 60, 0.52);
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-serif: Georgia, "Times New Roman", serif;
+  --font-script: "Segoe Script", "Brush Script MT", Georgia, cursive;
+
+  /* Spacing & radii */
+  --radius-sm: 12px;
+  --radius-md: 17px;
+  --radius-lg: 22px;
+  --radius-xl: 26px;
+  --tap-min: 48px;
+
+  /* Motion */
+  --spring: cubic-bezier(0.22, 1.12, 0.36, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* POCO F6 / Android safe areas */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}

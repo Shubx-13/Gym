@@ -1,0 +1,280 @@
+{
+  "schemaVersion": 1,
+  "familiarityScale": [
+    { "level": 0, "label": "0 · Never tried" },
+    { "level": 1, "label": "1 · Observed" },
+    { "level": 2, "label": "2 · Tried, need help" },
+    { "level": 3, "label": "3 · Comfortable alone" },
+    { "level": 4, "label": "4 · Confident setup & form" }
+  ],
+  "loadBases": [
+    { "id": "unknown", "label": "Unknown / unconfirmed" },
+    { "id": "per_side", "label": "kg per side" },
+    { "id": "per_side_unknown_bar", "label": "kg per side + unknown bar" },
+    { "id": "per_hand", "label": "kg per hand" },
+    { "id": "stack", "label": "Pin stack (unit as marked)" },
+    { "id": "plates_only", "label": "Plates only (sled/arm unknown)" },
+    { "id": "known_total", "label": "Known total kg" },
+    { "id": "bodyweight", "label": "Body weight" },
+    { "id": "unloaded", "label": "Unloaded / observation" }
+  ],
+  "categories": ["Cardio", "Leg machines", "Leg presses & squats", "Chest & shoulders", "Back & cables", "Arms & free weights", "Benches", "Rack & core", "February trial"],
+  "machines": [
+    {
+      "id": "M01", "name": "Adjustable bench", "category": "Benches", "trainedArea": "Support station",
+      "experienceTag": "Seen", "driveComment": "Bench",
+      "record": "The photo shows an adjustable back pad. No load was reported.",
+      "setupAction": "Check the seat lock and stability before sitting.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": false,
+      "altText": "Adjustable weight bench with angled black pad in the gym.",
+      "thumb": "assets/gym/M01-thumb.jpg", "full": "assets/gym/M01.jpg",
+      "defaultLoadBasis": "unloaded", "safetyTier": "standard"
+    },
+    {
+      "id": "M02", "name": "Barbell bench press", "category": "Benches", "trainedArea": "Chest, triceps",
+      "experienceTag": "Used", "driveComment": "Bench barbell up down 2.5kg+2.5kg 10reps 3sets can do",
+      "record": "You reported 3 × 10 with 2.5 kg per side + unknown bar weight.",
+      "setupAction": "Use a spotter or correctly set safeties. Leave solo barbell pressing out for now.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": true,
+      "altText": "Flat barbell bench press station with metal uprights and yellow accent wall.",
+      "thumb": "assets/gym/M02-thumb.jpg", "full": "assets/gym/M02.jpg",
+      "defaultLoadBasis": "per_side_unknown_bar", "safetyTier": "caution"
+    },
+    {
+      "id": "M03", "name": "Seated chest press", "category": "Chest & shoulders", "trainedArea": "Chest, triceps",
+      "experienceTag": "Used", "driveComment": "Chest press I guess did 10kg each side 7reps",
+      "record": "You reported 10 kg per side for 7 reps. The press type looks likely.",
+      "setupAction": "Confirm seat height and that the handles move forward. Do not reuse that load automatically.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": false,
+      "altText": "Yellow-and-grey plate-loaded seated chest press machine.",
+      "thumb": "assets/gym/M03-thumb.jpg", "full": "assets/gym/M03.jpg",
+      "defaultLoadBasis": "per_side", "safetyTier": "standard"
+    },
+    {
+      "id": "M04", "name": "Bike and rowing machine", "category": "Cardio", "trainedArea": "Cardio",
+      "experienceTag": "Seen", "driveComment": "Cycle + the rowver",
+      "record": "Two machines share this photo. You prefer the treadmill to cycling.",
+      "setupAction": "Keep cycling optional. Learn the rowing sequence with a trainer before using it.",
+      "isLabelPhoto": false, "isDualMachine": true, "modes": ["Stationary bike", "Rowing machine"], "holdInBase": false,
+      "altText": "Two cardio machines side by side: stationary bike and indoor rower.",
+      "thumb": "assets/gym/M04-thumb.jpg", "full": "assets/gym/M04.jpg",
+      "defaultLoadBasis": "unloaded", "safetyTier": "caution"
+    },
+    {
+      "id": "M05", "name": "Dumbbells and kettlebells", "category": "Arms & free weights", "trainedArea": "Free weights",
+      "experienceTag": "Used", "driveComment": "Dumbells",
+      "record": "You have used 2.5 to 10 kg dumbbells across different movements.",
+      "setupAction": "Log kg per hand for each exercise separately. Do not apply one weight to every lift.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": ["Dumbbells", "Kettlebells"], "holdInBase": false,
+      "altText": "Rack of dumbbells and kettlebells on the gym floor.",
+      "thumb": "assets/gym/M05-thumb.jpg", "full": "assets/gym/M05.jpg",
+      "defaultLoadBasis": "per_hand", "safetyTier": "standard"
+    },
+    {
+      "id": "M06", "name": "Seated leg curl", "category": "Leg machines", "trainedArea": "Back of thighs",
+      "experienceTag": "Familiar", "driveComment": "Easy hamstring",
+      "record": "The label says hamstring. You found this machine easy.",
+      "setupAction": "Ask how the thigh pad locks and where to align your knee with the pivot.",
+      "isLabelPhoto": true, "isDualMachine": false, "modes": [], "holdInBase": false,
+      "altText": "Instruction sticker photo labeled Hamstring showing seated leg curl diagram.",
+      "thumb": "assets/gym/M06-thumb.jpg", "full": "assets/gym/M06.jpg",
+      "defaultLoadBasis": "stack", "safetyTier": "standard"
+    },
+    {
+      "id": "M07", "name": "Supported row, likely", "category": "Back & cables", "trainedArea": "Back, biceps",
+      "experienceTag": "Check ID", "driveComment": "Familar and can do 20kgs",
+      "record": "You reported 20 kg. The photo does not establish the exact lever path or load basis.",
+      "setupAction": "Ask whether you pull the handles towards your ribs. Confirm the seat and chest pad.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": false,
+      "altText": "Yellow-and-grey chest-supported lever row machine.",
+      "thumb": "assets/gym/M07-thumb.jpg", "full": "assets/gym/M07.jpg",
+      "defaultLoadBasis": "unknown", "safetyTier": "verify"
+    },
+    {
+      "id": "M08", "name": "Biceps / triceps combo", "category": "Arms & free weights", "trainedArea": "Upper arms",
+      "experienceTag": "Hard", "driveComment": "Familar but hard asf 20kg 7reps can do",
+      "record": "You reported 20 kg for 7 difficult reps. The mode is unclear.",
+      "setupAction": "Identify curl versus extension first. Save each setting and weight separately.",
+      "isLabelPhoto": true, "isDualMachine": true, "modes": ["Biceps curl mode", "Triceps extension mode"], "holdInBase": false,
+      "altText": "Instruction sticker photo labeled Bicep/Tricep Combo showing two separate modes.",
+      "thumb": "assets/gym/M08-thumb.jpg", "full": "assets/gym/M08.jpg",
+      "defaultLoadBasis": "unknown", "safetyTier": "verify"
+    },
+    {
+      "id": "M09", "name": "Lever lat pulldown", "category": "Back & cables", "trainedArea": "Back, biceps",
+      "experienceTag": "Familiar", "driveComment": "Latpull fmailar",
+      "record": "You recognised this pulldown. No working weight was recorded.",
+      "setupAction": "Confirm the thigh restraint and a comfortable reach. Avoid painful overhead positions.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": false,
+      "altText": "Yellow-and-grey plate-loaded lever lat pulldown machine.",
+      "thumb": "assets/gym/M09-thumb.jpg", "full": "assets/gym/M09.jpg",
+      "defaultLoadBasis": "per_side", "safetyTier": "standard"
+    },
+    {
+      "id": "M10", "name": "Leg extension", "category": "Leg machines", "trainedArea": "Front of thighs",
+      "experienceTag": "Seen", "driveComment": "Leg extension",
+      "record": "This is the instruction sticker for the leg extension machine.",
+      "setupAction": "Ask how to line up the knee pivot and set the shin roller.",
+      "isLabelPhoto": true, "isDualMachine": false, "modes": [], "holdInBase": false,
+      "altText": "Instruction sticker photo labeled Leg Extension showing seated knee extension diagram.",
+      "thumb": "assets/gym/M10-thumb.jpg", "full": "assets/gym/M10.jpg",
+      "defaultLoadBasis": "stack", "safetyTier": "standard"
+    },
+    {
+      "id": "M11", "name": "Angled leg press", "category": "Leg presses & squats", "trainedArea": "Thighs, glutes",
+      "experienceTag": "Used", "driveComment": "Leg op",
+      "record": "Your photo shows an angled sled. The plates pictured do not establish your training load.",
+      "setupAction": "Check the stops with a trainer. Avoid lifting your hips from the pad.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": false,
+      "altText": "Angled plate-loaded leg press sled with plates pictured for context only.",
+      "thumb": "assets/gym/M11-thumb.jpg", "full": "assets/gym/M11.jpg",
+      "defaultLoadBasis": "plates_only", "safetyTier": "standard"
+    },
+    {
+      "id": "M12", "name": "Seated calf raise", "category": "Leg machines", "trainedArea": "Calves",
+      "experienceTag": "Familiar", "driveComment": "Legs EASY at last",
+      "record": "You described this as an easy finisher. The machine looks like a calf raise.",
+      "setupAction": "Confirm the knee pads, foot support and release lever before loading.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": false,
+      "altText": "Grey-and-yellow seated calf raise machine with knee pads and footplate.",
+      "thumb": "assets/gym/M12-thumb.jpg", "full": "assets/gym/M12.jpg",
+      "defaultLoadBasis": "plates_only", "safetyTier": "standard"
+    },
+    {
+      "id": "M13", "name": "Vertical leg press, likely", "category": "Leg presses & squats", "trainedArea": "Thighs, glutes",
+      "experienceTag": "New", "driveComment": "Never done",
+      "record": "The platform sits above a flat back pad. You have not tried it.",
+      "setupAction": "Ask the trainer to identify both safety stops. Observation only for now.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": true,
+      "altText": "Vertical leg press frame with overhead foot platform and flat back pad.",
+      "thumb": "assets/gym/M13-thumb.jpg", "full": "assets/gym/M13.jpg",
+      "defaultLoadBasis": "unloaded", "safetyTier": "verify"
+    },
+    {
+      "id": "M14", "name": "Lever squat, likely", "category": "Leg presses & squats", "trainedArea": "Thighs, glutes",
+      "experienceTag": "New", "driveComment": "Never done",
+      "record": "The back pad and shoulder supports suggest a V-squat or similar machine.",
+      "setupAction": "Avoid shoulder pressure for now. Learn the release mechanism without a loaded trial.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": true,
+      "altText": "Yellow-and-black lever squat machine with shoulder pads and angled foot platform.",
+      "thumb": "assets/gym/M14-thumb.jpg", "full": "assets/gym/M14.jpg",
+      "defaultLoadBasis": "unloaded", "safetyTier": "hold"
+    },
+    {
+      "id": "M15", "name": "Seated dip, likely", "category": "February trial", "trainedArea": "Arms / chest (verify ID)",
+      "experienceTag": "Check ID", "driveComment": "Never done but if its essential i can ask for trainer (also give this ATLEAST 2TIMES IN FEB MONTH) because I want to try all machines uk",
+      "record": "You want two trainer-led trials in February. The exact model needs confirmation.",
+      "setupAction": "Confirm that the handles press down and ask how the thigh pads work. Keep both trials optional.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": true,
+      "febTrialDates": ["2027-02-10", "2027-02-24"],
+      "trainerQuestions": [
+        "What is this machine called, and which way do the handles move?",
+        "Can you show me how to set the seat and thigh pads, then get out safely?",
+        "Is the easiest setting suitable for me? I had some shoulder pain under a squat bar."
+      ],
+      "altText": "Yellow-and-grey saddle machine with rollers and press-down handles, possibly a seated dip.",
+      "thumb": "assets/gym/M15-thumb.jpg", "full": "assets/gym/M15.jpg",
+      "defaultLoadBasis": "plates_only", "safetyTier": "verify"
+    },
+    {
+      "id": "M16", "name": "Knee raise / dip station", "category": "Rack & core", "trainedArea": "Core, arms",
+      "experienceTag": "New", "driveComment": "Never tried",
+      "record": "The arm pads and handles identify a captain's chair. You have not tried it.",
+      "setupAction": "Body weight loads the shoulders here. Use a floor core drill instead for now.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": ["Knee raise", "Dip"], "holdInBase": true,
+      "altText": "Captain's chair knee raise and dip station with forearm pads.",
+      "thumb": "assets/gym/M16-thumb.jpg", "full": "assets/gym/M16.jpg",
+      "defaultLoadBasis": "bodyweight", "safetyTier": "hold"
+    },
+    {
+      "id": "M17", "name": "Incline bench press", "category": "Benches", "trainedArea": "Chest, triceps",
+      "experienceTag": "New", "driveComment": "Never tried ts tho",
+      "record": "The bar sits above a sloping bench. You have not tried this setup.",
+      "setupAction": "Learn rack height and safeties with a trainer. Keep it out of solo sessions.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": true,
+      "altText": "Incline barbell bench press frame with angled bench pad.",
+      "thumb": "assets/gym/M17-thumb.jpg", "full": "assets/gym/M17.jpg",
+      "defaultLoadBasis": "per_side_unknown_bar", "safetyTier": "caution"
+    },
+    {
+      "id": "M18", "name": "Preacher curl bench", "category": "Arms & free weights", "trainedArea": "Biceps",
+      "experienceTag": "New", "driveComment": "Never used",
+      "record": "The sloped arm pad appears to be a preacher bench.",
+      "setupAction": "Ask how to set the seat and return the bar safely before using it.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": false,
+      "altText": "Grey MSF preacher curl bench with sloped arm pad.",
+      "thumb": "assets/gym/M18-thumb.jpg", "full": "assets/gym/M18.jpg",
+      "defaultLoadBasis": "unknown", "safetyTier": "verify"
+    },
+    {
+      "id": "M19", "name": "Cable tower", "category": "Back & cables", "trainedArea": "Multiple muscles",
+      "experienceTag": "New", "driveComment": "Never used but for back",
+      "record": "You flagged this station for back work. The pulley and attachment change the exercise.",
+      "setupAction": "Ask for a row demonstration and how to secure the pin and clip. Save the pulley setting.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": false,
+      "altText": "Vertical pin-stack cable tower with yellow side frame.",
+      "thumb": "assets/gym/M19-thumb.jpg", "full": "assets/gym/M19.jpg",
+      "defaultLoadBasis": "stack", "safetyTier": "verify"
+    },
+    {
+      "id": "M20", "name": "Pec fly / rear delt", "category": "Chest & shoulders", "trainedArea": "Chest, rear shoulders",
+      "experienceTag": "Familiar", "driveComment": "Pec fly easy familar",
+      "record": "You find the fly easy. The label also shows a separate reverse fly mode.",
+      "setupAction": "Treat each direction as a different exercise. Avoid a deep or painful shoulder stretch.",
+      "isLabelPhoto": true, "isDualMachine": true, "modes": ["Pec fly mode", "Reverse fly / rear delt mode"], "holdInBase": false,
+      "altText": "Instruction sticker photo labeled Pec Fly / Rear Deltoid Combo.",
+      "thumb": "assets/gym/M20-thumb.jpg", "full": "assets/gym/M20.jpg",
+      "defaultLoadBasis": "stack", "safetyTier": "standard"
+    },
+    {
+      "id": "M21", "name": "Squat rack / pull-up bar", "category": "Rack & core", "trainedArea": "Full body",
+      "experienceTag": "Hold", "driveComment": "Pull up and the barbell I use to do squats eith 2.5kg each side",
+      "record": "You used 2.5 kg per side + unknown bar for squats and hung 10–15 s historically.",
+      "setupAction": "Pause back-loaded squats and hangs. Review bar placement and safety rails with a trainer.",
+      "isLabelPhoto": false, "isDualMachine": true, "modes": ["Squat rack", "Pull-up / hang bar"], "holdInBase": true,
+      "altText": "Yellow-and-grey power rack with barbell and overhead pull-up bar.",
+      "thumb": "assets/gym/M21-thumb.jpg", "full": "assets/gym/M21.jpg",
+      "defaultLoadBasis": "per_side_unknown_bar", "safetyTier": "hold"
+    },
+    {
+      "id": "M22", "name": "Shoulder press", "category": "Chest & shoulders", "trainedArea": "Shoulders, triceps",
+      "experienceTag": "Hard", "driveComment": "Shoulder but HARD ASF to do even 5reps w 10kgs",
+      "record": "You reported that even 5 reps at 10 kg were hard. Total versus per side is unclear.",
+      "setupAction": "Leave this out of the starting routine. Do not push through pain to reach a rep count.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": true,
+      "altText": "Yellow-and-black seated shoulder press machine.",
+      "thumb": "assets/gym/M22-thumb.jpg", "full": "assets/gym/M22.jpg",
+      "defaultLoadBasis": "unknown", "safetyTier": "hold"
+    },
+    {
+      "id": "M23", "name": "Ski ergometer", "category": "Cardio", "trainedArea": "Cardio, upper body",
+      "experienceTag": "Seen", "driveComment": "Skiii",
+      "record": "The two cords and flywheel identify a ski trainer.",
+      "setupAction": "It uses the shoulders. Keep it optional and learn the stroke before loading it.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": true,
+      "altText": "Vertical ski ergometer with dual pull cords and flywheel.",
+      "thumb": "assets/gym/M23-thumb.jpg", "full": "assets/gym/M23.jpg",
+      "defaultLoadBasis": "unloaded", "safetyTier": "caution"
+    },
+    {
+      "id": "M24", "name": "Treadmill", "category": "Cardio", "trainedArea": "Walking, cardio",
+      "experienceTag": "Favourite", "driveComment": "Treadmill",
+      "record": "Your preferred cardio. Your gym caps treadmill time at 15 minutes per visit.",
+      "setupAction": "If it is busy, use a safe flat walking route. Count every treadmill minute once.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": false,
+      "altText": "Treadmill beside window with flat walking belt.",
+      "thumb": "assets/gym/M24-thumb.jpg", "full": "assets/gym/M24.jpg",
+      "defaultLoadBasis": "unloaded", "safetyTier": "standard"
+    },
+    {
+      "id": "M25", "name": "Glute-ham developer", "category": "Rack & core", "trainedArea": "Hips, back, core",
+      "experienceTag": "Check ID", "driveComment": "Um.. just uncomfortable to get into but yes not familar",
+      "record": "This looks like a GHD or back extension station. You find it awkward to get into.",
+      "setupAction": "Ask the trainer to identify it and show entry and exit first. A floor bridge is an alternative.",
+      "isLabelPhoto": false, "isDualMachine": false, "modes": [], "holdInBase": true,
+      "altText": "Glute-ham developer or back extension station with twin black roller pads.",
+      "thumb": "assets/gym/M25-thumb.jpg", "full": "assets/gym/M25.jpg",
+      "defaultLoadBasis": "bodyweight", "safetyTier": "verify"
+    }
+  ]
+}
