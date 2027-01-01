@@ -1,9 +1,9 @@
 /* ==========================================================================
-   GYM 2027 — Offline Service Worker (v3)
+   GYM 2027 — Offline Service Worker (v4)
    ========================================================================== */
 
-const SHELL_CACHE = "gym2027-shell-v3";
-const MEDIA_CACHE = "gym2027-media-v3";
+const SHELL_CACHE = "gym2027-shell-v4";
+const MEDIA_CACHE = "gym2027-media-v4";
 const VALID = new Set([SHELL_CACHE, MEDIA_CACHE]);
 
 const SHELL_RE = /\.(html|css|js|json|webmanifest)$/i;

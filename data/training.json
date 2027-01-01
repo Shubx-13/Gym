@@ -61,48 +61,48 @@
   "templates": {
     "R": {
       "code": "R",
-      "title": "Active conditioning & technique",
-      "shortTitle": "R · Conditioning",
+      "title": "Cardio & Mobility",
+      "shortTitle": "Cardio & Mobility",
       "type": "recovery",
       "slots": [],
-      "description": "10 min Treadmill (easy pace, well within 15m cap) · 10 min Core & Glute activation · 15 min Light Machine Technique / Tour · 10 min Light Bike Spin & Mobility."
+      "description": "10 min Treadmill (easy pace) · Core & Glute activation · Light Machine Practice · Bike Spin & Mobility."
     },
     "L1": {
       "code": "L1",
-      "title": "Lower body & core (gentle)",
-      "shortTitle": "L1 · Lower & core",
+      "title": "Lower Body & Core",
+      "shortTitle": "Lower Body & Core",
       "type": "strength",
       "defaultSets": 1,
       "slots": ["sit_to_stand", "seated_leg_curl", "seated_heel_raise", "floor_glute_bridge", "seated_march"]
     },
     "L2": {
       "code": "L2",
-      "title": "Lower body & core (gentle)",
-      "shortTitle": "L2 · Lower & core",
+      "title": "Lower Body & Core",
+      "shortTitle": "Lower Body & Core",
       "type": "strength",
       "defaultSets": 1,
       "slots": ["sit_to_stand", "seated_calf_raise", "alt_heel_taps", "seated_leg_curl", "floor_glute_bridge"]
     },
     "A": {
       "code": "A",
-      "title": "Leg press & chest press",
-      "shortTitle": "A · Full body",
+      "title": "1. Chest & Leg Press (A)",
+      "shortTitle": "1. Chest & Leg Press (A)",
       "type": "strength",
       "defaultSets": 2,
       "slots": ["angled_leg_press", "seated_chest_press", "supported_row", "seated_leg_curl", "alt_heel_taps"]
     },
     "B": {
       "code": "B",
-      "title": "Pulldown & wall push-up",
-      "shortTitle": "B · Full body",
+      "title": "2. Pulldown & Squat (B)",
+      "shortTitle": "2. Pulldown & Squat (B)",
       "type": "strength",
       "defaultSets": 2,
       "slots": ["sit_to_stand", "lever_lat_pulldown", "wall_push_up", "seated_calf_raise", "seated_hammer_curl"]
     },
     "C": {
       "code": "C",
-      "title": "Row & press",
-      "shortTitle": "C · Full body",
+      "title": "3. Row & Chest Press (C)",
+      "shortTitle": "3. Row & Chest Press (C)",
       "type": "strength",
       "defaultSets": 2,
       "slots": ["leg_extension", "supported_row", "seated_chest_press", "floor_glute_bridge", "wrist_extension"]
