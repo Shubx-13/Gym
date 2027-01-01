@@ -99,10 +99,13 @@
         buildSessionPlan("A", "regular", trn).totalSec === 2700 &&
         buildSessionPlan("A", "short", trn).totalSec === 1200 &&
         buildSessionPlan("A", "express", trn).totalSec === 900);
-      assert("Durations: Recovery 45/20/15 = 2700/1200/900s",
-        buildSessionPlan("R", "regular", trn).totalSec === 2700 &&
+      const rec45 = buildSessionPlan("R", "regular", trn);
+      assert("Durations: Recovery 45/20/15 = 2700/1200/900s (10m max treadmill, no filler walk)",
+        rec45.totalSec === 2700 &&
         buildSessionPlan("R", "short", trn).totalSec === 1200 &&
-        buildSessionPlan("R", "express", trn).totalSec === 900);
+        buildSessionPlan("R", "express", trn).totalSec === 900 &&
+        rec45.blocks.find((b) => b.isTreadmill)?.durationSec === 600 &&
+        !rec45.blocks.some((b) => /floor walk|walk rounds|breathing/i.test(b.title)));
       const cp = { startedAtMs: 0, visitDeadlineMs: 2700000, isPaused: true, pausedAtMs: 100000, accumulatedPausedMs: 0, restDeadlineMs: 650000, treadmillAccumulatedSec: 880, treadmillSegmentStartedMs: 600000 };
       const tm = computeLiveTimer(cp, 700000); // 10 min locked/paused later
       assert("Timer: pause does not expand deadline & treadmill caps at 900s",

@@ -336,22 +336,18 @@ export function buildSessionPlan(sessionCode, durationMode, training, options = 
 
   if (isRecovery) {
     const clockKey = durationMode === "express" ? "recovery15" : (durationMode === "short" ? "recovery20" : "recovery45");
-    const c = training.clocks[clockKey];
     const blocks = [];
     if (clockKey === "recovery45") {
-      blocks.push({ id: "warmup", kind: "warmup", title: "Gentle floor walk", durationSec: 300, isTreadmill: false, detail: "Easy pace, full sentences, relaxed shoulders." });
-      blocks.push({ id: "treadmill", kind: "cardio", title: "Easy treadmill or flat walk", durationSec: 900, isTreadmill: true, detail: "Max 15 min cumulative treadmill limit. No compulsory speed or incline." });
-      blocks.push({ id: "walk_rounds", kind: "cardio", title: "Two easy walk rounds", durationSec: 600, isTreadmill: false, detail: "2 × (4 min flat floor walk + 1 min pause). Use floor route outside treadmill limit." });
-      blocks.push({ id: "mobility", kind: "mobility", title: options.tourPair?.length ? `Gentle movement / tour (${options.tourPair.join(" + ")})` : "Gentle movement & breathing", durationSec: 600, isTreadmill: false, detail: "2 × (1 min ankle · 1 min march · 1 min easy hip · 1 min quiet breathing · 1 min rest). A trainer tour replaces this block." });
-      blocks.push({ id: "cooldown", kind: "cooldown", title: "Slow down & breathing", durationSec: 300, isTreadmill: false, detail: "Progressively slower walking and relaxed breathing." });
+      blocks.push({ id: "treadmill", kind: "cardio", title: "Treadmill easy pace (10 min max)", durationSec: 600, isTreadmill: true, detail: "Your 10-min limit on M24 (comfortably inside the 15-min gym cap). Easy conversational incline or flat pace." });
+      blocks.push({ id: "core_glutes", kind: "mobility", title: "Core & Glute Activation", durationSec: 600, isTreadmill: false, detail: "Floor glute bridge (2×12) + Alternating heel taps (2×12) at light controlled tempo." });
+      blocks.push({ id: "technique", kind: "mobility", title: options.tourPair?.length ? `Light Machine Practice (${options.tourPair.join(" + ")})` : "Light Machine Technique & Orientation", durationSec: 900, isTreadmill: false, detail: options.tourPair?.length ? `Unloaded setup & seat-pin familiarisation for ${options.tourPair.join(" and ")}.` : "Unloaded machine setup practice (M06 hamstring curl / M12 calf raise / M07 row) — zero strain." });
+      blocks.push({ id: "bike_mobility", kind: "cooldown", title: "Light Bike Spin & Mobility", durationSec: 600, isTreadmill: false, detail: "Stationary bike (M04) easy RPM + wrist, hip & hamstring stretch." });
     } else if (clockKey === "recovery20") {
-      blocks.push({ id: "warmup", kind: "warmup", title: "Gentle start walk", durationSec: 240, isTreadmill: false, detail: "Easy floor walking." });
-      blocks.push({ id: "treadmill", kind: "cardio", title: "Easy treadmill or flat walk", durationSec: 720, isTreadmill: true, detail: "Comfortable pace (12 min, within 15 min limit)." });
-      blocks.push({ id: "cooldown", kind: "cooldown", title: "Slow down", durationSec: 240, isTreadmill: false, detail: "Easy breathing and finish." });
+      blocks.push({ id: "treadmill", kind: "cardio", title: "Treadmill easy pace (10 min max)", durationSec: 600, isTreadmill: true, detail: "10 min steady easy walk on M24." });
+      blocks.push({ id: "core_stretch", kind: "mobility", title: "Core Activation & Mobility", durationSec: 600, isTreadmill: false, detail: "Glute bridges + alternating heel taps + easy lower-body mobility." });
     } else {
-      blocks.push({ id: "warmup", kind: "warmup", title: "Gentle start walk", durationSec: 180, isTreadmill: false, detail: "Easy floor walking." });
-      blocks.push({ id: "treadmill", kind: "cardio", title: "Easy treadmill or flat walk", durationSec: 540, isTreadmill: true, detail: "Comfortable pace (9 min, within 15 min limit)." });
-      blocks.push({ id: "cooldown", kind: "cooldown", title: "Slow down", durationSec: 180, isTreadmill: false, detail: "Easy breathing and finish." });
+      blocks.push({ id: "treadmill", kind: "cardio", title: "Treadmill easy pace (10 min max)", durationSec: 600, isTreadmill: true, detail: "10 min steady easy walk on M24." });
+      blocks.push({ id: "mobility_stretch", kind: "cooldown", title: "Light Mobility Stretch", durationSec: 300, isTreadmill: false, detail: "Ankle, hip & wrist decompression." });
     }
     const totalSec = blocks.reduce((acc, b) => acc + b.durationSec, 0);
     return { sessionCode, durationMode: clockKey, isRecovery: true, totalSec, treadmillLimitSec: TREADMILL_MAX_SEC, blocks, omittedByDesign: [] };

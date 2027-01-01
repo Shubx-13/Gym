@@ -32,43 +32,40 @@
       "totalSec": 900
     },
     "recovery45": {
-      "label": "Easy Visit R · 45 min",
-      "warmupSec": 300,
-      "treadmillMaxSec": 900,
-      "walkRoundsSec": 600,
-      "walkRoundsDetail": "2 × (4 min easy walk + 1 min pause)",
-      "mobilitySec": 600,
-      "mobilityDetail": "2 × (1 min ankle · 1 min march · 1 min easy hip · 1 min quiet breathing · 1 min rest). Optional trainer tour replaces this block.",
-      "cooldownSec": 300,
+      "label": "Conditioning & Technique R · 45 min",
+      "warmupSec": 0,
+      "treadmillMaxSec": 600,
+      "coreGlutesSec": 600,
+      "techniqueSec": 900,
+      "bikeMobilitySec": 600,
+      "cooldownSec": 0,
       "totalSec": 2700
     },
     "recovery20": {
-      "label": "Easy Visit R20 · 20 min",
-      "warmupSec": 240,
-      "treadmillMaxSec": 720,
-      "walkRoundsSec": 0,
-      "mobilitySec": 0,
-      "cooldownSec": 240,
+      "label": "Conditioning R20 · 20 min",
+      "warmupSec": 0,
+      "treadmillMaxSec": 600,
+      "coreMobilitySec": 600,
+      "cooldownSec": 0,
       "totalSec": 1200
     },
     "recovery15": {
-      "label": "Easy Visit R15 · 15 min",
-      "warmupSec": 180,
-      "treadmillMaxSec": 540,
-      "walkRoundsSec": 0,
-      "mobilitySec": 0,
-      "cooldownSec": 180,
+      "label": "Conditioning R15 · 15 min",
+      "warmupSec": 0,
+      "treadmillMaxSec": 600,
+      "mobilitySec": 300,
+      "cooldownSec": 0,
       "totalSec": 900
     }
   },
   "templates": {
     "R": {
       "code": "R",
-      "title": "Easy walking & recovery",
-      "shortTitle": "Easy visit",
+      "title": "Active conditioning & technique",
+      "shortTitle": "R · Conditioning",
       "type": "recovery",
       "slots": [],
-      "description": "5 min gentle floor walk, up to 15 min treadmill/flat walk, 2 × (4 min walk + 1 min rest), 10 min easy movement (or trainer tour), 5 min slow down."
+      "description": "10 min Treadmill (easy pace, well within 15m cap) · 10 min Core & Glute activation · 15 min Light Machine Technique / Tour · 10 min Light Bike Spin & Mobility."
     },
     "L1": {
       "code": "L1",

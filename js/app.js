@@ -8,7 +8,7 @@
 
 import {
   CYCLE_START, CYCLE_END, TREADMILL_MAX_SEC,
-  escapeHtml, getIstParts, formatShortDate, formatLongDate, formatMmSs,
+  escapeHtml, getIstParts, addDaysToKey, formatShortDate, formatLongDate, formatMmSs,
   getCycleStatus, getMonthSegmentFractions, computeChallengeState,
   hasAttendanceDurationConflict, calculateNavyBodyFat, evaluateSafetyCheck,
   getNextStrengthLetter, checkSchedulingConflicts, buildSessionPlan,
@@ -28,7 +28,8 @@ import { renderProgressTab } from "./progress.js";
 import { enterWhy, leaveWhy } from "./why.js";
 
 const PASSCODE = "13713";
-const OFFLINE_CACHE_FLAG = "gym2027_offline_ready_v2";
+const OFFLINE_CACHE_FLAG = "gym2027_offline_ready_v3";
+const EXAM_TARGET_MS = Date.parse("2027-04-12T09:00:00+05:30");
 
 const QUOTES = [
   { text: "Consistency is not a streak. It is the decision to return.", author: "Shubham" },
@@ -80,9 +81,8 @@ const state = {
   chartMoveId: "seated_chest_press",
   historyFilter: "", histFilterType: "ALL", histFilterArea: "ALL", histFilterMachine: "ALL",
   machineSearch: "", machineCategory: "All",
-  homeTimeOfDay: "morning", homeReadiness: "good",
   trainDraft: {
-    sessionCode: null, durationMode: "regular", timeOfDay: "morning", m15TrialActive: false,
+    sessionCode: null, durationMode: "regular", m15TrialActive: false,
     safety: { painToday: "no", shoulderNormal: "yes", energy: "good", sleepHours: "6_to_8", stress: "normal", sore: "no", hardMma: "no", lateFollowedByEarly: "no", redFlags: [] }
   },
   lastUndo: null,
@@ -100,6 +100,22 @@ function uid(prefix = "id") { return `${prefix}_${Date.now()}_${Math.random().to
 function getTodayKey() { return state.settings.previewDateOverride || getIstParts(Date.now()).dateKey; }
 function getDisplayClock(nowMs = Date.now()) { const p = getIstParts(nowMs); return state.settings.timeFormat === "12h" ? p.time12 : p.time24; }
 function getDisplayShortTime(ms) { const p = getIstParts(ms); return state.settings.timeFormat === "12h" ? p.time12.replace(/:\d{2}\s/, " ") : p.time24.slice(0, 5); }
+function getAutoTimeOfDay(nowMs = Date.now()) { return getIstParts(nowMs).hour >= 20 ? "night" : "morning"; }
+function formatLiveWatch(nowMs = Date.now()) {
+  const p = getIstParts(nowMs);
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const t = state.settings.timeFormat === "24h" ? p.time24 : p.time12.toLowerCase();
+  return `${days[p.dow]}, ${formatShortDate(p.dateKey)} · ${t}`;
+}
+function getExamCountdownParts(nowMs = Date.now()) {
+  const diff = Math.max(0, EXAM_TARGET_MS - nowMs);
+  return {
+    days: Math.floor(diff / 86400000),
+    hours: Math.floor((diff % 86400000) / 3600000),
+    mins: Math.floor((diff % 3600000) / 60000),
+    secs: Math.floor((diff % 60000) / 1000)
+  };
+}
 
 function showToast(msg) {
   const t = $("#toast");
@@ -140,6 +156,28 @@ async function loadUserRecords() {
   state.settings = { ...DEFAULT_SETTINGS, ...(set || {}) };
   state.attendance = att || [];
   state.workouts = wrk || [];
+
+  // Pre-seed 1 Jan 2027 (Day 1) as already completed + 16/21 gym credit once on fresh installs
+  const day1Seeded = await dbGet("settings", "day1_seeded_v1");
+  if (!day1Seeded && state.workouts.length === 0 && state.attendance.length === 0) {
+    const day1Workout = {
+      id: "wrk_2027_01_01_seed", date: "2027-01-01", sessionCode: "R", durationMode: "recovery45",
+      status: "completed", timeOfDay: "evening", lowEnergy: false, plannedSets: 1, completedSets: 0,
+      skippedCount: 0, startedAtMs: Date.parse("2027-01-01T17:15:00+05:30"),
+      endedAtMs: Date.parse("2027-01-01T18:00:00+05:30"), elapsedSec: 2700, activeSec: 2400,
+      treadmillSec: 600, painReported: false, studyFocusRating: 4,
+      note: "Day 1 completed (1 Jan 2027)", completedAt: "2027-01-01T18:00:00+05:30"
+    };
+    const day1Attendance = {
+      date: "2027-01-01", entryMs: day1Workout.startedAtMs, exitMs: day1Workout.endedAtMs,
+      elapsedSec: 2700, gymConfirmed: true, note: "Day 16/21 confirmed (1 Jan 2027)"
+    };
+    await safeDbPut("workouts", day1Workout);
+    await safeDbPut("attendance", day1Attendance);
+    await safeDbPut("settings", { id: "day1_seeded_v1", done: true });
+    state.workouts.push(day1Workout);
+    state.attendance.push(day1Attendance);
+  }
   state.sets = sts || [];
   state.planOverrides = Object.fromEntries((pov || []).map((r) => [r.date, r]));
   state.equipmentMeta = Object.fromEntries((eqm || []).map((r) => [r.id, r]));
@@ -277,8 +315,8 @@ async function runOfflinePreloader(onDone, force = false) {
   const files = getPrecacheList();
   if (!force && localStorage.getItem(OFFLINE_CACHE_FLAG) === "1") { finishLoader(onDone); return; }
 
-  const shellCache = await caches.open("gym2027-shell-v2").catch(() => null);
-  const mediaCache = await caches.open("gym2027-media-v2").catch(() => null);
+  const shellCache = await caches.open("gym2027-shell-v3").catch(() => null);
+  const mediaCache = await caches.open("gym2027-media-v3").catch(() => null);
   let done = 0, bytes = 0, failed = [];
   const t0 = performance.now();
 
@@ -393,40 +431,291 @@ let syncDock = () => {};
 function initMobileDock() {
   const dock = $("#mobile-bottom-dock"), track = $("#mob-dock-track"), lens = $("#mob-dock-lens");
   if (!dock || !track || !lens) return;
-  const items = Array.from(track.querySelectorAll(".mob-dock-item"));
-  let drag = null;
-  const place = (el, instant = false) => {
-    if (!el || !el.offsetWidth) return;
-    if (instant) lens.style.transition = "none";
-    lens.style.width = `${el.offsetWidth}px`;
-    lens.style.setProperty("--lens-x", `${el.offsetLeft}px`);
+  const items = Array.from(track.querySelectorAll(".mob-dock-item[data-dock-tab]"));
+  if (!items.length) return;
+
+  const prefersReducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+  let activeDockId = state.activeTab || items[0].dataset.dockTab;
+  let dragState = null;
+  let hoveredScrubTab = null;
+  let suppressClickUntil = 0;
+  let autoPanRaf = 0;
+  let lensClearTimer = 0;
+  let glideClearTimer = 0;
+
+  let tabLefts = [];
+  let tabWidths = [];
+  let trackWidth = 0;
+  let trackScrollWidth = 0;
+  let maxTrackScroll = 0;
+  let centerBias = 0;
+
+  const getTabIndex = (tabEl) => items.indexOf(tabEl);
+
+  const refreshDockMetrics = () => {
+    trackWidth = track.clientWidth;
+    trackScrollWidth = track.scrollWidth;
+    maxTrackScroll = Math.max(0, trackScrollWidth - trackWidth);
+    tabLefts = items.map((t) => t.offsetLeft);
+    tabWidths = items.map((t) => t.offsetWidth);
+    const totalW = items.reduce((s, _, i) => s + (tabWidths[i] || 0), 0);
+    centerBias = maxTrackScroll <= 1 && totalW < trackWidth ? (trackWidth - totalW) * 0.1 : 0;
+  };
+
+  const setLensRect = (x, width, skewX = 1, skewY = 1, instant = false) => {
+    if (!Number.isFinite(width) || width <= 0) return;
+    if (instant) lens.classList.add("is-instant");
+    lens.style.width = `${width.toFixed(1)}px`;
+    lens.style.setProperty("--lens-x", `${x.toFixed(1)}px`);
+    lens.style.setProperty("--lens-sx", skewX.toFixed(3));
+    lens.style.setProperty("--lens-sy", skewY.toFixed(3));
     lens.classList.add("is-ready");
-    if (instant) requestAnimationFrame(() => { lens.style.transition = ""; });
+    if (instant) {
+      void lens.offsetWidth;
+      requestAnimationFrame(() => lens.classList.remove("is-instant"));
+    }
   };
-  const nearest = (x) => {
-    const r = track.getBoundingClientRect(), lx = x - r.left;
-    return items.reduce((b, t) => Math.abs(lx - (t.offsetLeft + t.offsetWidth / 2)) < Math.abs(lx - (b.offsetLeft + b.offsetWidth / 2)) ? t : b, items[0]);
+
+  const positionLensToTab = (tabIndex, instant = false) => {
+    if (tabIndex < 0) return;
+    if (!tabWidths.length || !tabWidths[tabIndex]) refreshDockMetrics();
+    const x = tabLefts[tabIndex];
+    const width = tabWidths[tabIndex];
+    if (!width) return;
+    setLensRect(x, width, 1, 1, instant);
+    dock.classList.remove("is-gliding");
   };
+
+  const findNearestTabByClientX = (clientX) => {
+    const rect = track.getBoundingClientRect();
+    const trackX = clientX - rect.left + track.scrollLeft;
+    let bestTab = items[0];
+    let bestDistance = Infinity;
+    for (let i = 0; i < items.length; i++) {
+      const center = (tabLefts[i] ?? items[i].offsetLeft) + ((tabWidths[i] ?? items[i].offsetWidth) / 2);
+      const dist = Math.abs(trackX - center);
+      if (dist < bestDistance) {
+        bestDistance = dist;
+        bestTab = items[i];
+      }
+    }
+    return bestTab;
+  };
+
+  const setHoveredScrubTab = (tab) => {
+    if (hoveredScrubTab === tab) return;
+    if (hoveredScrubTab) hoveredScrubTab.classList.remove("is-lens-over");
+    hoveredScrubTab = tab;
+    if (hoveredScrubTab) {
+      hoveredScrubTab.classList.add("is-lens-over");
+      if (dragState?.scrubbing && navigator.vibrate) try { navigator.vibrate(5); } catch {}
+    }
+  };
+
+  const stopAutoPan = () => {
+    if (autoPanRaf) cancelAnimationFrame(autoPanRaf);
+    autoPanRaf = 0;
+  };
+
+  const runAutoPan = () => {
+    if (!dragState?.scrubbing) { stopAutoPan(); return; }
+    const rect = track.getBoundingClientRect();
+    const edgeZone = 28;
+    const edgeGain = dragState.hasLeftEdge ? 1.0 : Math.min(1.0, Math.abs(dragState.clientX - dragState.startX) / 26);
+    if (maxTrackScroll > 1 && edgeGain > 0.08) {
+      let delta = 0;
+      if (dragState.clientX < rect.left + edgeZone) {
+        delta = -((rect.left + edgeZone - dragState.clientX) / edgeZone) * 7.5 * edgeGain;
+      } else if (dragState.clientX > rect.right - edgeZone) {
+        delta = ((dragState.clientX - (rect.right - edgeZone)) / edgeZone) * 7.5 * edgeGain;
+      }
+      if (Math.abs(delta) > 0.2) {
+        const nextScroll = Math.max(0, Math.min(maxTrackScroll, track.scrollLeft + delta));
+        if (Math.abs(nextScroll - track.scrollLeft) > 0.1) {
+          track.scrollLeft = nextScroll;
+          updateLensForPointer(dragState.clientX);
+        }
+      }
+    }
+    autoPanRaf = requestAnimationFrame(runAutoPan);
+  };
+
+  const updateLensForPointer = (clientX) => {
+    const rect = track.getBoundingClientRect();
+    const nearestTab = findNearestTabByClientX(clientX);
+    const nearestIdx = getTabIndex(nearestTab);
+    const lensWidth = (tabWidths[nearestIdx] ?? nearestTab.offsetWidth) + 8;
+    const maxLensX = Math.max(0, trackScrollWidth - lensWidth);
+    const rawX = clientX - rect.left + track.scrollLeft - lensWidth / 2;
+    const clampedX = Math.max(0, Math.min(maxLensX, rawX));
+
+    const dt = Math.max(4, performance.now() - (dragState?.lastTime || performance.now()));
+    const dx = clientX - (dragState?.lastX ?? clientX);
+    const instVx = dx / dt;
+    if (dragState) dragState.emaVx = 0.65 * (dragState.emaVx || 0) + 0.35 * instVx;
+    const speed = Math.min(Math.abs(dragState?.emaVx || 0), 1.6);
+    const stretch = 1 + speed * 0.11;
+    const squash = 1 - speed * 0.045;
+
+    setLensRect(clampedX, lensWidth, stretch, squash, true);
+    setHoveredScrubTab(nearestTab);
+  };
+
+  const beginScrubMode = (clientX) => {
+    if (!dragState || dragState.scrubbing) return;
+    clearTimeout(lensClearTimer);
+    clearTimeout(glideClearTimer);
+    refreshDockMetrics();
+    const rect = track.getBoundingClientRect();
+    dragState.scrubbing = true;
+    dragState.moved = true;
+    dragState.clientX = clientX;
+    dragState.lastX = clientX;
+    dragState.lastTime = performance.now();
+    dragState.hasLeftEdge = Math.abs(clientX - rect.left) > 34 && Math.abs(rect.right - clientX) > 34;
+
+    if (dragState.pressTab) dragState.pressTab.classList.remove("is-pressing");
+    dock.classList.add("is-lifted", "is-scrubbing", "is-gliding");
+    if (navigator.vibrate) try { navigator.vibrate(5); } catch {}
+
+    updateLensForPointer(clientX);
+    if (!autoPanRaf) autoPanRaf = requestAnimationFrame(runAutoPan);
+  };
+
+  const activateTabImmediate = (tab, triggerHaptic = true) => {
+    if (!tab) return;
+    const targetId = tab.dataset.dockTab;
+    items.forEach((t) => t.classList.toggle("is-active", t === tab));
+    activeDockId = targetId;
+    if (triggerHaptic && navigator.vibrate) try { navigator.vibrate(5); } catch {}
+    const idx = getTabIndex(tab);
+    refreshDockMetrics();
+    dock.classList.add("is-gliding");
+    clearTimeout(glideClearTimer);
+    glideClearTimer = setTimeout(() => dock.classList.remove("is-gliding"), 340);
+    positionLensToTab(idx, false);
+    const targetScroll = Math.max(0, Math.min(maxTrackScroll, (tabLefts[idx] || 0) - (trackWidth - (tabWidths[idx] || 0)) / 2 + centerBias));
+    if (maxTrackScroll > 1) {
+      try { track.scrollTo({ left: targetScroll, behavior: prefersReducedMotion() ? "auto" : "smooth" }); }
+      catch { track.scrollLeft = targetScroll; }
+    }
+    if (state.activeTab !== targetId) switchTab(targetId);
+  };
+
   syncDock = (id) => {
-    items.forEach((t) => t.classList.toggle("is-active", t.dataset.dockTab === id));
-    requestAnimationFrame(() => place(items.find((t) => t.dataset.dockTab === id) || items[0], false));
+    const tab = items.find((t) => t.dataset.dockTab === id) || items[0];
+    if (!tab) return;
+    activeDockId = tab.dataset.dockTab;
+    items.forEach((t) => t.classList.toggle("is-active", t === tab));
+    requestAnimationFrame(() => {
+      refreshDockMetrics();
+      const idx = getTabIndex(tab);
+      positionLensToTab(idx, false);
+      if (maxTrackScroll > 1) {
+        const targetScroll = Math.max(0, Math.min(maxTrackScroll, (tabLefts[idx] || 0) - (trackWidth - (tabWidths[idx] || 0)) / 2));
+        try { track.scrollTo({ left: targetScroll, behavior: "smooth" }); } catch { track.scrollLeft = targetScroll; }
+      }
+    });
   };
-  items.forEach((t) => t.addEventListener("click", () => { if (!drag?.moved) switchTab(t.dataset.dockTab); }));
-  track.addEventListener("pointerdown", (e) => { drag = { sx: e.clientX, moved: false, over: nearest(e.clientX) }; });
+
+  const finishDockPointer = (activateHovered = true, clientX = null, deltaX = 0) => {
+    if (!dragState) return;
+    const wasScrubbing = dragState.scrubbing;
+    const pressTab = dragState.pressTab;
+    const finalVx = dragState.emaVx || 0;
+    let targetTab = hoveredScrubTab;
+
+    stopAutoPan();
+    items.forEach((t) => t.classList.remove("is-pressing"));
+
+    if (wasScrubbing && clientX !== null && Math.abs(finalVx) > 0.14) {
+      const flingOffset = Math.max(-85, Math.min(85, finalVx * 42));
+      targetTab = findNearestTabByClientX(clientX + flingOffset);
+    }
+
+    setHoveredScrubTab(null);
+    dock.classList.remove("is-scrubbing");
+
+    if (wasScrubbing) {
+      suppressClickUntil = performance.now() + 450;
+      if (activateHovered && targetTab) activateTabImmediate(targetTab, false);
+      else syncDock(activeDockId);
+    } else if (Math.abs(deltaX) < 10 && pressTab) {
+      suppressClickUntil = performance.now() + 320;
+      activateTabImmediate(pressTab, true);
+    }
+
+    lensClearTimer = setTimeout(() => {
+      dock.classList.remove("is-lifted", "is-gliding");
+    }, 180);
+    dragState = null;
+  };
+
+  track.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+    const pressed = e.target.closest(".mob-dock-item[data-dock-tab]");
+    if (!pressed) return;
+    refreshDockMetrics();
+    clearTimeout(lensClearTimer);
+    pressed.classList.add("is-pressing");
+    dock.classList.add("is-lifted");
+    dragState = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      clientX: e.clientX,
+      lastX: e.clientX,
+      lastTime: performance.now(),
+      emaVx: 0,
+      scrubbing: false,
+      moved: false,
+      pressTab: pressed,
+      hasLeftEdge: false
+    };
+    try { track.setPointerCapture?.(e.pointerId); } catch {}
+  }, { passive: true });
+
   window.addEventListener("pointermove", (e) => {
-    if (!drag || Math.abs(e.clientX - drag.sx) <= 8) return;
-    drag.moved = true; dock.classList.add("is-scrubbing");
-    const r = track.getBoundingClientRect(), o = nearest(e.clientX); drag.over = o;
-    items.forEach((t) => t.classList.toggle("is-lens-over", t === o));
-    lens.style.width = `${o.offsetWidth}px`;
-    lens.style.setProperty("--lens-x", `${Math.max(0, Math.min(r.width - o.offsetWidth, e.clientX - r.left - o.offsetWidth / 2))}px`);
+    if (!dragState || (dragState.pointerId !== undefined && e.pointerId !== dragState.pointerId)) return;
+    const dx = e.clientX - dragState.startX;
+    const dy = e.clientY - dragState.startY;
+    if (!dragState.scrubbing) {
+      if (Math.abs(dx) > 7 || (Math.abs(dy) > 10 && Math.abs(dx) > 3)) {
+        beginScrubMode(e.clientX);
+      } else {
+        return;
+      }
+    }
+    dragState.clientX = e.clientX;
+    updateLensForPointer(e.clientX);
+    dragState.lastX = e.clientX;
+    dragState.lastTime = performance.now();
+  }, { passive: true });
+
+  track.addEventListener("touchmove", (e) => {
+    if (dragState?.scrubbing && e.cancelable) e.preventDefault();
+  }, { passive: false });
+
+  window.addEventListener("pointerup", (e) => {
+    if (!dragState || (dragState.pointerId !== undefined && e.pointerId !== dragState.pointerId)) return;
+    finishDockPointer(true, e.clientX, e.clientX - dragState.startX);
+  }, { passive: true });
+
+  window.addEventListener("pointercancel", () => {
+    if (!dragState) return;
+    finishDockPointer(false);
+  }, { passive: true });
+
+  items.forEach((tab) => {
+    tab.addEventListener("click", (e) => {
+      if (performance.now() < suppressClickUntil) {
+        e.preventDefault();
+        return;
+      }
+      activateTabImmediate(tab, true);
+    });
   });
-  window.addEventListener("pointerup", () => {
-    if (!drag) return;
-    dock.classList.remove("is-scrubbing"); items.forEach((t) => t.classList.remove("is-lens-over"));
-    const moved = drag.moved, over = drag.over; drag = null;
-    if (moved && over) switchTab(over.dataset.dockTab); else syncDock(state.activeTab);
-  });
+
   window.addEventListener("resize", () => syncDock(state.activeTab), { passive: true });
 }
 
@@ -463,55 +752,96 @@ function getProgressCtx() {
   };
 }
 
-/* ==================== TAB 1: HOME (Features 01–20 + Attendance Clock + Study Touches) ==================== */
+/* ==================== TAB 1: HOME (Study Hero + Live Countdown + Mastery Rings + Challenge) ==================== */
+function getPredeterminedDaySession(todayKey) {
+  const completedToday = state.workouts.find((w) => w.date === todayKey && w.status === "completed");
+  const todaySlot = getEffectiveSlot(todayKey);
+  const nextLetter = getNextStrengthLetter(state.workouts);
+  if (completedToday) {
+    const tomorrowKey = addDaysToKey(todayKey, 1);
+    const tomorrowSlot = getEffectiveSlot(tomorrowKey);
+    const resolvedTomorrow = ["R", "L1", "L2", "A", "B", "C"].includes(tomorrowSlot) ? tomorrowSlot : nextLetter;
+    return {
+      todayDone: true,
+      completedToday,
+      tomorrowKey,
+      tomorrowSlot,
+      sessionCode: resolvedTomorrow,
+      isRestTomorrow: tomorrowSlot === "REST",
+      label: `Next up tomorrow (${formatShortDate(tomorrowKey)})`
+    };
+  }
+  const resolvedToday = ["R", "L1", "L2", "A", "B", "C"].includes(todaySlot) ? todaySlot : (todaySlot === "REST" ? "REST" : nextLetter);
+  return {
+    todayDone: false,
+    completedToday: null,
+    tomorrowKey: addDaysToKey(todayKey, 1),
+    sessionCode: resolvedToday === "REST" ? nextLetter : resolvedToday,
+    isRestToday: todaySlot === "REST",
+    label: todaySlot === "REST" ? "Rest Day Mode" : "Today's Scheduled Session"
+  };
+}
+
 function renderHome() {
   const root = $("#view-home");
   const todayKey = getTodayKey();
   const cycle = getCycleStatus(todayKey);
-  const segs = getMonthSegmentFractions(todayKey);
   const dayMeta = getDayMeta(todayKey);
   const slot = getEffectiveSlot(todayKey);
+  const pred = getPredeterminedDaySession(todayKey);
   const challenge = computeChallengeState(state.attendance, todayKey, state.profile.challengeStartCredits || 15, state.profile.challengeTargetCredits || 21);
   const completedWorkouts = state.workouts.filter((w) => w.status === "completed");
+  const strengthCnt = completedWorkouts.filter((w) => w.sessionCode !== "R").length;
+  const easyCnt = completedWorkouts.filter((w) => w.sessionCode === "R").length;
   const nextLetter = getNextStrengthLetter(state.workouts);
   const quote = QUOTES[(state.settings.quoteIdx || 0) % QUOTES.length];
+  const cd = getExamCountdownParts(Date.now());
 
-  // Monthly overview & Remaining workouts (12, 13, 14)
+  // Weekly & monthly progress
   const curMonth = todayKey >= CYCLE_START && todayKey <= CYCLE_END ? todayKey.slice(0, 7) : "2027-01";
-  const monthDays = state.calendar.days.filter((d) => d.month === curMonth);
   const monthDone = completedWorkouts.filter((w) => w.date.startsWith(curMonth)).length;
   const monthTarget = curMonth === "2027-01" ? 21 : (curMonth === "2027-02" ? 20 : 14);
   const weekDays = dayMeta ? state.calendar.days.filter((d) => d.weekId === dayMeta.weekId) : [];
   const wkSet = new Set(weekDays.map((d) => d.date));
   const wkDone = new Set(completedWorkouts.filter((w) => wkSet.has(w.date)).map((w) => w.date)).size;
-  const wkTarget = dayMeta ? (dayMeta.phase === 3 ? (dayMeta.flexWeekTarget || 3) : weekDays.filter((d) => d.plannedSlot !== "REST" && d.plannedSlot !== "UNASSIGNED").length) : 3;
+  const wkTarget = dayMeta ? (dayMeta.phase === 3 ? (dayMeta.flexWeekTarget || 3) : Math.max(1, weekDays.filter((d) => d.plannedSlot !== "REST" && d.plannedSlot !== "UNASSIGNED").length)) : 3;
   const remainingTotal = Math.max(0, 101 - completedWorkouts.length);
 
-  // Separate time elapsed vs actual workout progress (19)
-  const actualWorkPct = Math.min(100, Math.round((completedWorkouts.length / 101) * 100));
+  // Separate time elapsed vs actual workouts (19) & Study Mastery Rings
   const elapsedPct = Math.round(cycle.fraction * 100);
-
-  // 6-segment burnt-orange & gold arc
-  const cx = 120, cy = 116, r = 94, gap = 4.2, segSpan = (180 - gap * 5) / 6;
-  const arcPath = (a0, a1) => {
-    const rad = (d) => (d * Math.PI) / 180;
-    return `M ${(cx + r * Math.cos(rad(a0))).toFixed(2)} ${(cy - r * Math.sin(rad(a0))).toFixed(2)} A ${r} ${r} 0 0 1 ${(cx + r * Math.cos(rad(a1))).toFixed(2)} ${(cy - r * Math.sin(rad(a1))).toFixed(2)}`;
-  };
-  const segSvgs = segs.map((s, i) => {
-    const a0 = 180 - i * (segSpan + gap), a1 = a0 - segSpan, len = (r * segSpan * Math.PI) / 180;
-    return `
-      <path d="${arcPath(a0, a1)}" fill="none" stroke="rgba(255,240,224,0.16)" stroke-width="11" stroke-linecap="round"/>
-      <path d="${arcPath(a0, a1)}" fill="none" stroke="${s.fill > 0 ? "url(#orangeArcGrad)" : "transparent"}" stroke-width="11" stroke-linecap="round"
-        stroke-dasharray="${len.toFixed(2)}" stroke-dashoffset="${(len * (1 - s.fill)).toFixed(2)}"/>`;
+  const actualWorkPct = Math.min(100, Math.round((completedWorkouts.length / 101) * 100));
+  const rings = [
+    { r: 72, color: "#fb923c", pct: cycle.fraction, label: "Cycle Days", val: `${cycle.dayNumber}/181`, sub: cycle.phaseLabel },
+    { r: 58, color: "#fbbf24", pct: completedWorkouts.length / 101, label: "Workouts", val: `${completedWorkouts.length}/101`, sub: `${strengthCnt} strength · ${easyCnt} easy` },
+    { r: 44, color: "#f472b6", pct: Math.min(1, wkDone / wkTarget), label: "This Week", val: `${wkDone}/${wkTarget}`, sub: `${Math.max(0, wkTarget - wkDone)} remaining` },
+    { r: 30, color: "#38bdf8", pct: challenge.creditedCount / challenge.targetCredits, label: "21-Day Pass", val: `${challenge.creditedCount}/21`, sub: challenge.completed ? "Challenge complete ✓" : `${challenge.remaining} left (7 Jan)` }
+  ];
+  const svgRings = rings.map((rg) => {
+    const c = 2 * Math.PI * rg.r;
+    return `<circle class="ring-track" cx="84" cy="84" r="${rg.r}" stroke="${rg.color}" stroke-width="9"/>
+            <circle class="ring-prog" cx="84" cy="84" r="${rg.r}" stroke="${rg.color}" stroke-width="9" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - Math.max(0.02, rg.pct))).toFixed(2)}"/>`;
   }).join("");
 
-  // Today's CTA & Rest-day-specific message
+  // Primary action button (no decision friction)
   let actionLabel = "Start today's workout", actionClass = "btn-primary", actionKind = "start";
-  if (state.checkpoint) { actionLabel = "Resume unfinished workout"; actionKind = "resume"; }
-  else if (cycle.state === "after") { actionLabel = "Open 30 June review"; actionKind = "review"; }
-  else if (slot === "R") { actionLabel = "Start easy visit (R · 45m)"; actionClass = "btn-sky"; }
-  else if (slot === "REST") { actionLabel = dayMeta?.weeklyCheckIn ? "Rest day · Log Sunday weight" : "Rest today · Open Progress"; actionClass = "btn-sky"; actionKind = dayMeta?.weeklyCheckIn ? "checkin" : "progress"; }
-  else if (slot === "UNASSIGNED") { actionLabel = `Start flexible session (${nextLetter})`; }
+  const nextTmplTitle = state.training.templates[pred.sessionCode]?.shortTitle || pred.sessionCode;
+  if (state.checkpoint) {
+    actionLabel = "Resume unfinished workout"; actionKind = "resume";
+  } else if (cycle.state === "after") {
+    actionLabel = "Open 30 June review"; actionKind = "review";
+  } else if (pred.todayDone) {
+    actionLabel = pred.isRestTomorrow ? `✓ ${formatShortDate(todayKey)} Done · Rest Tomorrow` : `✓ ${formatShortDate(todayKey)} Done · Preview ${nextTmplTitle}`;
+    actionClass = "btn-emerald"; actionKind = "preview_tomorrow";
+  } else if (slot === "R") {
+    actionLabel = "Start conditioning & technique (R · 45m)"; actionClass = "btn-sky";
+  } else if (slot === "REST") {
+    actionLabel = dayMeta?.weeklyCheckIn ? "Rest day · Log Sunday weight" : "Rest today · Open Progress";
+    actionClass = "btn-sky"; actionKind = dayMeta?.weeklyCheckIn ? "checkin" : "progress";
+  } else if (slot === "UNASSIGNED") {
+    actionLabel = `Start scheduled lift (${nextLetter})`;
+  } else {
+    actionLabel = `▶ Start ${slot} · ${state.training.templates[slot]?.shortTitle || slot}`;
+  }
 
   // Last 7 days consistency hearts
   const doneDateSet = new Set(completedWorkouts.map((w) => w.date));
@@ -528,82 +858,100 @@ function renderHome() {
   const latestW = state.measurements.filter((m) => m.weightKg != null).slice(-1)[0];
   const showBody = !state.settings.discretionMode && state.settings.showBodyOnHome;
 
+  const heroSubText = pred.todayDone
+    ? `✓ ${formatShortDate(todayKey)} (${pred.completedToday.sessionCode}) is logged. Next up on ${formatShortDate(pred.tomorrowKey)}: ${nextTmplTitle}.`
+    : (slot === "REST"
+      ? "Scheduled rest & recovery day — protect sleep and IPMAT focus."
+      : `Today's preset: ${slot === "UNASSIGNED" ? nextLetter : slot} · 45 min max, steady reps & zero rushed progression.`);
+
   root.innerHTML = `
+    <div class="today-hero">
+      <div>
+        <div class="today-hero-top">
+          <div class="live-clock-row">
+            <span class="dot-pulse" aria-hidden="true"></span>
+            <span>LIVE NOW · <span id="today-live-clock" class="tabular">${formatLiveWatch()}</span></span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span class="badge orange">${escapeHtml(cycle.phaseLabel)}</span>
+            <button type="button" class="pill-btn" id="home-discretion-btn">${state.settings.discretionMode ? "Privacy ON" : "Privacy"}</button>
+          </div>
+        </div>
+        <div class="hero-eyebrow">${formatShortDate(todayKey).toUpperCase()} 2027 · DAY ${cycle.dayNumber} / 181${state.settings.previewDateOverride ? " · PREVIEW" : ""}</div>
+        <h1 class="hero-greet">Hey Shub, what's up? <span class="heart">♥</span></h1>
+        <p class="hero-sub">${escapeHtml(heroSubText)}</p>
+      </div>
+
+      <div class="live-countdown" aria-label="Countdown to IIM Indore exam">
+        <div class="cd-grid">
+          <div class="cd-unit"><div class="num" data-cd-d>${cd.days}</div><div class="lbl">DAYS</div></div>
+          <div class="cd-unit"><div class="num" data-cd-h>${String(cd.hours).padStart(2, "0")}</div><div class="lbl">HRS</div></div>
+          <div class="cd-unit"><div class="num" data-cd-m>${String(cd.mins).padStart(2, "0")}</div><div class="lbl">MIN</div></div>
+          <div class="cd-unit"><div class="num" data-cd-s>${String(cd.secs).padStart(2, "0")}</div><div class="lbl">SEC</div></div>
+        </div>
+        <div class="cd-caption">BEFORE 12 APRIL 2027 · IIM INDORE</div>
+      </div>
+    </div>
+
     <div class="card panel-solid">
-      <div class="home-top-strip">
-        <div>
-          <div class="home-clock tabular" id="home-live-clock">${getDisplayClock()}</div>
-          <div class="small">${formatLongDate(todayKey)} · IST ${state.settings.previewDateOverride ? '<span class="badge gold">Preview</span>' : ""}</div>
-        </div>
-        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-          <span class="badge orange">${escapeHtml(cycle.phaseLabel)}</span>
-          <button type="button" class="pill-btn" id="home-discretion-btn">${state.settings.discretionMode ? "Privacy ON" : "Privacy"}</button>
-        </div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;">
+        <h3 style="font-size:17px;">Mastery Rings</h3>
+        <span class="tabular" style="font-size:23px;font-weight:850;color:#fde68a;">${actualWorkPct}%</span>
       </div>
-
-      <div class="hero-arc-wrap" aria-label="Six-month cycle arc">
-        <svg class="hero-arc-svg" viewBox="0 0 240 132" aria-hidden="true">
-          <defs>
-            <linearGradient id="orangeArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#fbbf24"/><stop offset="55%" stop-color="#fb923c"/><stop offset="100%" stop-color="#f472b6"/>
-            </linearGradient>
-          </defs>
-          ${segSvgs}
-        </svg>
-        <div class="hero-arc-center">
-          <div class="arc-day-big tabular">${cycle.state === "before" ? `${cycle.daysUntil}d` : `Day ${cycle.dayNumber} / 181`}</div>
-          <div class="arc-sub">${cycle.state === "before" ? "until 1 Jan 2027" : (cycle.state === "after" ? "Frozen · June review ready" : `${elapsedPct}% cycle elapsed`)}</div>
+      <div class="rings-body">
+        <div class="rings-svg-wrap">
+          <svg viewBox="0 0 168 168" aria-label="Study-style concentric Mastery Rings">${svgRings}</svg>
+          <div class="rings-center"><div class="big tabular">${actualWorkPct}%</div><div class="cap">DONE</div></div>
+        </div>
+        <div class="ring-legend">
+          ${rings.map((rg) => `<div class="legend-item"><span class="legend-dot" style="background:${rg.color}"></span><div style="flex:1;min-width:0;"><div class="legend-top"><span>${rg.label}</span><span class="tabular" style="color:${rg.color}">${rg.val}</span></div><div class="legend-sub">${escapeHtml(rg.sub)}</div></div></div>`).join("")}
         </div>
       </div>
-      <div class="arc-months-row"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span></div>
+    </div>
 
-      <div style="margin-bottom:10px;">
-        <div class="kicker">${slot === "REST" ? "Rest Day Mode" : "Today's Plan"} · ${escapeHtml(slot === "UNASSIGNED" ? `Flexible (Next ${nextLetter})` : (slot === "REST" ? "Recovery & check-in" : `${slot} · ${state.training.templates[slot]?.shortTitle || slot}`))}</div>
-        ${slot !== "REST" ? `<div class="small" style="margin-bottom:6px;">Duration: 45 min max (15/20 min exam option in Phase 3) · Next recommended: <strong>${nextLetter}</strong></div>` : `<div class="small" style="margin-bottom:6px;">Zero training pressure today. Next recommended lift: <strong>${nextLetter}</strong></div>`}
-        <button type="button" class="btn ${actionClass} btn-block" id="home-primary-action">${escapeHtml(actionLabel)}</button>
+    <div class="card panel-solid">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+        <div class="kicker orange" style="margin:0;">${escapeHtml(pred.label)}</div>
+        ${pred.todayDone ? `<span class="badge emerald">✓ Today Completed</span>` : `<span class="badge orange">45 min cap</span>`}
       </div>
+      <h2 style="margin-bottom:4px;">${escapeHtml(pred.isRestToday && !pred.todayDone ? "Rest & Recovery Day" : nextTmplTitle)}</h2>
+      <p class="small" style="margin:0 0 10px;">${pred.todayDone ? `1 Jan is locked in! Tomorrow (${formatShortDate(pred.tomorrowKey)}) is ${escapeHtml(nextTmplTitle)}.` : `Predetermined automatically for ${formatShortDate(todayKey)} · zero guesswork.`}</p>
+      <button type="button" class="btn ${actionClass} btn-block" id="home-primary-action">${escapeHtml(actionLabel)}</button>
 
-      <div class="stats-row-4">
+      <div class="stats-row-4" style="margin-top:12px;">
         <div class="stat-box"><div class="stat-val tabular">${wkDone}/${wkTarget}</div><div class="stat-lbl">This week</div></div>
         <div class="stat-box"><div class="stat-val tabular">${monthDone}/${monthTarget}</div><div class="stat-lbl">This month</div></div>
         <div class="stat-box"><div class="stat-val tabular">${completedWorkouts.length}</div><div class="stat-lbl">Done total</div></div>
         <div class="stat-box"><div class="stat-val tabular">~${remainingTotal}</div><div class="stat-lbl">Remaining</div></div>
       </div>
 
-      <div class="small" style="display:flex;justify-content:space-between;margin-top:6px;">
-        <span>Time elapsed (${elapsedPct}%)</span><span>Actual workouts (${actualWorkPct}%)</span>
+      <div class="small" style="display:flex;justify-content:space-between;margin-top:4px;">
+        <span>Calendar elapsed (${elapsedPct}%)</span><span>Workouts done (${actualWorkPct}%)</span>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
         <div class="pbar-track"><div class="pbar-fill sky" style="width:${elapsedPct}%"></div></div>
-        <div class="pbar-track"><div class="pbar-fill" style="width:${actualWorkPct}%"></div></div>
-      </div>
-
-      <div class="chip-row" style="margin-top:8px;">
-        <button type="button" class="chip ${state.homeTimeOfDay === "morning" ? "is-active" : ""}" data-tod="morning">Morning</button>
-        <button type="button" class="chip ${state.homeTimeOfDay === "night" ? "is-active" : ""}" data-tod="night">Night (9pm+)</button>
-        <button type="button" class="chip sky ${state.homeReadiness === "good" ? "is-active" : ""}" data-ready="good">Fresh</button>
-        <button type="button" class="chip coral ${state.homeReadiness === "low" ? "is-active" : ""}" data-ready="low">Low / Exam</button>
+        <div class="pbar-track"><div class="pbar-fill emerald" style="width:${actualWorkPct}%"></div></div>
       </div>
     </div>
 
     ${!challenge.completed ? `
       <div class="card panel-solid" style="border-color:rgba(56,189,248,0.42);">
-        <div class="kicker sky">21-Day Attendance Challenge · Expected 7 Jan 2027</div>
+        <div class="kicker sky">21-Day Attendance Challenge · Target 7 Jan 2027</div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <strong class="tabular">${escapeHtml(challenge.bannerText)}</strong>
-          <span class="badge sky tabular">15 start → 21 goal</span>
+          <span class="badge sky tabular">${challenge.creditedCount}/21 credits</span>
         </div>
         <div class="pbar-track"><div class="pbar-fill sky" style="width:${Math.round((challenge.creditedCount / challenge.targetCredits) * 100)}%"></div></div>
         <div class="btn-row" style="margin-top:8px;">
-          <button type="button" class="btn btn-sm ${attVisit ? "btn-danger" : "btn-sky"}" id="home-att-clock">${attVisit ? `Gym Exit (in ${formatMmSs(attElapsedSec)})` : "⏱ Mark Gym Entry (45m)"}</button>
+          <button type="button" class="btn btn-sm ${attVisit ? "btn-danger" : "btn-sky"}" id="home-att-clock">${attVisit ? `Gym Exit (${formatMmSs(attElapsedSec)})` : "⏱ Mark Gym Entry (45m)"}</button>
           <button type="button" class="btn btn-sm" id="home-log-att-btn">Confirm / Adjust</button>
         </div>
-        <div class="small" style="margin-top:6px;">Sundays paused. Duplicate taps ignored. Separate from active workout clock.</div>
+        <div class="small" style="margin-top:6px;">Sundays excluded. Separate 45-min attendance clock from active workout timer.</div>
       </div>
     ` : `
       <div class="card glass" style="border-color:rgba(52,211,153,0.40);">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span class="small"><strong style="color:var(--meadow-emerald);">✓ 21-Day Challenge Archived</strong> (${challenge.totalVisitsConfirmed} total gym visits)</span>
+          <span class="small"><strong style="color:var(--meadow-emerald);">✓ 21-Day Challenge Complete</strong> (${challenge.totalVisitsConfirmed} confirmed visits)</span>
           <button type="button" class="pill-btn" id="home-log-att-btn">Log visit</button>
         </div>
       </div>
@@ -654,21 +1002,13 @@ function renderHome() {
       renderHome();
     }
   });
-  $$("#view-home [data-tod]").forEach((b) => { b.onclick = () => { state.homeTimeOfDay = b.dataset.tod; state.trainDraft.timeOfDay = b.dataset.tod; renderHome(); }; });
-  $$("#view-home [data-ready]").forEach((b) => {
-    b.onclick = () => {
-      state.homeReadiness = b.dataset.ready;
-      state.trainDraft.safety.energy = b.dataset.ready === "low" ? "low" : "good";
-      if (b.dataset.ready === "low") state.trainDraft.durationMode = "short";
-      renderHome();
-    };
-  });
   $("#home-primary-action").onclick = () => {
     if (actionKind === "resume") { state.checkpoint.minimized = false; safeDbPut("checkpoint", state.checkpoint); switchTab("train"); }
     else if (actionKind === "review") { state.progressSubTab = "review"; switchTab("progress"); }
     else if (actionKind === "checkin") { state.progressSubTab = "body"; switchTab("progress"); }
     else if (actionKind === "progress") { switchTab("progress"); }
-    else { state.trainDraft.sessionCode = ["R", "L1", "L2", "A", "B", "C"].includes(slot) ? slot : nextLetter; state.trainDraft.timeOfDay = state.homeTimeOfDay; switchTab("train"); }
+    else if (actionKind === "preview_tomorrow") { state.trainDraft.sessionCode = pred.sessionCode; switchTab("train"); }
+    else { state.trainDraft.sessionCode = ["R", "L1", "L2", "A", "B", "C"].includes(slot) ? slot : nextLetter; switchTab("train"); }
   };
 }
 
@@ -872,7 +1212,7 @@ function openDayPlanModal(dateKey) {
   });
 }
 
-/* ==================== TAB 3: TRAIN (Clean 1-Screen Start + Mobile-Optimized Player) ==================== */
+/* ==================== TAB 3: TRAIN (Predetermined Zero-Friction Mobile Flow) ==================== */
 function renderTrain() {
   const root = $("#view-train");
   if (state.checkpoint) {
@@ -882,11 +1222,10 @@ function renderTrain() {
     return;
   }
   document.body.classList.remove("workout-focus-mode");
-  const todayKey = getTodayKey(), nextLetter = getNextStrengthLetter(state.workouts);
-  if (!state.trainDraft.sessionCode) {
-    const s = getEffectiveSlot(todayKey);
-    state.trainDraft.sessionCode = ["R","L1","L2","A","B","C"].includes(s) ? s : nextLetter;
-  }
+  const todayKey = getTodayKey();
+  const pred = getPredeterminedDaySession(todayKey);
+  if (!state.trainDraft.sessionCode) state.trainDraft.sessionCode = pred.sessionCode;
+
   const d = state.trainDraft, dayMeta = getDayMeta(todayKey);
   const challenge = computeChallengeState(state.attendance, todayKey);
   const attConflict = hasAttendanceDurationConflict(d.durationMode, challenge.completed, state.settings.ongoingMin45Rule);
@@ -897,41 +1236,48 @@ function renderTrain() {
     tourPair: dayMeta?.orientationPair || []
   });
   const estEnd = getDisplayShortTime(Date.now() + previewPlan.totalSec * 1000);
+  const tmpl = state.training.templates[d.sessionCode];
 
   root.innerHTML = `
     <div class="card panel-solid">
-      <div class="kicker orange">Quick Start · Finishes ~${estEnd} IST</div>
-      <h2>${escapeHtml(d.sessionCode === "R" ? "R · Easy walking & recovery" : `${d.sessionCode} · ${state.training.templates[d.sessionCode]?.title || ""}`)}</h2>
-      <p class="muted">${Math.round(previewPlan.totalSec / 60)} min total · ${previewPlan.isRecovery ? "Gentle cardio + mobility" : `${previewPlan.blocks.filter((b) => b.kind === "exercise").length} stations · ${previewPlan.plannedSets} set(s)`}</p>
-
-      <div class="chip-scroll" style="margin-top:10px;">
-        ${["A","B","C","R","L1","L2"].map((c) => `<button type="button" class="chip ${c==="R"?"sky":""} ${d.sessionCode===c?"is-active":""}" data-pick-sess="${c}">${c==="R"?"R · Easy":c}</button>`).join("")}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+        <div class="kicker orange" style="margin:0;">${pred.todayDone ? "Next Scheduled Session" : "Today's Predetermined Plan"}</div>
+        <span class="badge orange tabular">Finishes ~${estEnd} IST</span>
       </div>
+      <h2>${escapeHtml(`${d.sessionCode} · ${tmpl?.title || d.sessionCode}`)}</h2>
+      <p class="muted">${Math.round(previewPlan.totalSec / 60)} min total · ${previewPlan.isRecovery ? "Real gym-floor conditioning & technique (10m treadmill max)" : `${previewPlan.blocks.filter((b) => b.kind === "exercise").length} stations · ${previewPlan.plannedSets} set(s)`}</p>
 
-      <div class="chip-row">
-        <button type="button" class="chip ${d.durationMode==="regular"?"is-active":""}" data-pick-dur="regular">45 min</button>
-        <button type="button" class="chip ${d.durationMode==="short"?"is-active":""}" data-pick-dur="short">20 min exam</button>
-        <button type="button" class="chip ${d.durationMode==="express"?"is-active":""}" data-pick-dur="express">15 min express</button>
-        <button type="button" class="chip ${d.timeOfDay==="morning"?"is-active":""}" data-pick-tod="morning">AM</button>
-        <button type="button" class="chip ${d.timeOfDay==="night"?"is-active":""}" data-pick-tod="night">9pm+</button>
-      </div>
-      ${attConflict ? `<div class="small" style="color:var(--marigold);">⚠ Under 45 min may not qualify for gym attendance — confirm with staff separately.</div>` : ""}
+      <details style="margin:10px 0 8px;">
+        <summary class="small" style="cursor:pointer;color:var(--sandstone);font-weight:750;">Switch workout (A / B / C / R / L1 / L2) or Express time ▾</summary>
+        <div style="padding-top:8px;">
+          <div class="chip-scroll">
+            ${["A","B","C","R","L1","L2"].map((c) => `<button type="button" class="chip ${c==="R"?"sky":""} ${d.sessionCode===c?"is-active":""}" data-pick-sess="${c}">${c==="R"?"R · Cond":c}</button>`).join("")}
+          </div>
+          <div class="chip-row">
+            <button type="button" class="chip ${d.durationMode==="regular"?"is-active":""}" data-pick-dur="regular">45 min Standard</button>
+            <button type="button" class="chip ${d.durationMode==="short"?"is-active":""}" data-pick-dur="short">20 min Exam</button>
+            <button type="button" class="chip ${d.durationMode==="express"?"is-active":""}" data-pick-dur="express">15 min Express</button>
+          </div>
+        </div>
+      </details>
+
+      ${attConflict ? `<div class="small" style="color:var(--marigold);margin-bottom:6px;">⚠ Under 45 min may not count toward 21-day attendance — confirm with staff.</div>` : ""}
 
       ${(dayMeta?.m15TrialOpportunity || (todayKey.startsWith("2027-02") && d.sessionCode === "B")) && d.sessionCode === "B" ? `
-        <div class="toggle-row" style="margin-top:6px;">
+        <div class="toggle-row" style="margin-top:4px;">
           <span class="small"><strong>Optional M15 trial</strong> (replaces wall push-up if trainer approves)</span>
           <label class="switch"><input type="checkbox" id="toggle-m15-trial" ${d.m15TrialActive ? "checked" : ""}><span class="switch-slider"></span></label>
         </div>` : ""}
 
-      <label class="field-label" style="margin-top:10px;">Quick Readiness Check</label>
+      <label class="field-label" style="margin-top:8px;">1-Tap Check-In</label>
       <div class="chip-row">
-        <button type="button" class="chip ${d.safety.painToday==="no"&&d.safety.shoulderNormal==="yes"&&d.safety.energy==="good"?"is-active":""}" id="qs-ready">✓ Pain-free &amp; Ready</button>
-        <button type="button" class="chip sky ${d.safety.energy==="low"?"is-active":""}" id="qs-low">Low sleep / Tired</button>
-        <button type="button" class="chip coral ${d.safety.painToday==="yes_shoulder"?"is-active":""}" id="qs-pain">Shoulder / Pain</button>
+        <button type="button" class="chip ${d.safety.painToday==="no"&&d.safety.shoulderNormal==="yes"&&d.safety.energy==="good"?"is-active":""}" id="qs-ready">✓ Ready</button>
+        <button type="button" class="chip sky ${d.safety.energy==="low"?"is-active":""}" id="qs-low">😴 Tired / Exam</button>
+        <button type="button" class="chip coral ${d.safety.painToday==="yes_shoulder"?"is-active":""}" id="qs-pain">⚠ Pain</button>
       </div>
 
       <details style="margin:6px 0 10px;">
-        <summary class="small" style="cursor:pointer;color:var(--sandstone);">Sleep, MMA &amp; Red-flag details ▾</summary>
+        <summary class="small" style="cursor:pointer;color:var(--text-muted);">More recovery / safety flags ▾</summary>
         <div style="padding-top:8px;">
           <div class="chip-row">
             <button type="button" class="chip ${d.safety.sleepHours==="over_7"?"is-active":""}" data-sf="sleepHours" data-val="over_7">7+ h sleep</button>
@@ -940,9 +1286,9 @@ function renderTrain() {
             <button type="button" class="chip coral ${d.safety.hardMma==="yes"?"is-active":""}" id="toggle-mma-btn">Hard MMA</button>
             <button type="button" class="chip coral ${d.safety.lateFollowedByEarly==="yes"?"is-active":""}" id="toggle-late-btn">Late → early</button>
           </div>
-          <label class="field-label" style="color:var(--danger-coral);margin-top:6px;">Urgent red-flag symptoms (stops workout immediately)</label>
+          <label class="field-label" style="color:var(--danger-coral);margin-top:6px;">Urgent red-flag symptoms (stops immediately)</label>
           <div class="chip-row">
-            ${[["severe_shoulder","Severe shoulder pain"],["swelling","Swelling / shape change"],["no_motion","Cannot move arm"],["numbness","Numbness"],["chest","Chest pressure / fainting"]].map(([k,l]) => {
+            ${[["severe_shoulder","Severe shoulder pain"],["swelling","Swelling"],["no_motion","Can't move arm"],["numbness","Numbness"],["chest","Chest / fainting"]].map(([k,l]) => {
               const on = d.safety.redFlags.includes(k);
               return `<button type="button" class="chip ${on?"coral is-active":""}" data-redflag="${k}">${l}</button>`;
             }).join("")}
@@ -969,14 +1315,13 @@ function renderTrain() {
 
     <div class="card glass">
       <div class="kicker">Today's Blocks (${previewPlan.blocks.length})</div>
-      ${previewPlan.blocks.map((b, i) => `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(255,240,224,0.08);font-size:13px;"><span>${i+1}. ${escapeHtml(b.title)}</span><span class="tabular small">${formatMmSs(b.durationSec)}</span></div>`).join("")}
+      ${previewPlan.blocks.map((b, i) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,240,224,0.08);font-size:13px;"><span>${i+1}. ${escapeHtml(b.title)}</span><span class="tabular small">${formatMmSs(b.durationSec)}</span></div>`).join("")}
       ${previewPlan.omittedByDesign.length ? `<div class="small" style="color:var(--marigold);margin-top:6px;">Omitted by design: ${previewPlan.omittedByDesign.map((o) => escapeHtml(o.name)).join(", ")}</div>` : ""}
     </div>
   `;
 
   $$("[data-pick-sess]").forEach((b) => { b.onclick = () => { d.sessionCode = b.dataset.pickSess; renderTrain(); }; });
   $$("[data-pick-dur]").forEach((b) => { b.onclick = () => { d.durationMode = b.dataset.pickDur; renderTrain(); }; });
-  $$("[data-pick-tod]").forEach((b) => { b.onclick = () => { d.timeOfDay = b.dataset.pickTod; renderTrain(); }; });
   $("#toggle-m15-trial")?.addEventListener("change", (e) => { d.m15TrialActive = e.target.checked; renderTrain(); });
   $("#qs-ready").onclick = () => { d.safety = { ...d.safety, painToday: "no", shoulderNormal: "yes", energy: "good", redFlags: [] }; renderTrain(); };
   $("#qs-low").onclick = () => { d.safety = { ...d.safety, painToday: "no", shoulderNormal: "yes", energy: "low", redFlags: [] }; d.durationMode = "short"; renderTrain(); };
@@ -1011,7 +1356,7 @@ async function startWorkoutSession(sessionCode, durationMode, opts = {}) {
       id: "active_session", active: true, minimized: false,
       workoutId: uid("wrk"), date: todayKey, sessionCode,
       durationMode: plan.durationMode, isRecovery: plan.isRecovery,
-      timeOfDay: state.trainDraft.timeOfDay, lowEnergy: Boolean(opts.lowEnergy),
+      timeOfDay: getAutoTimeOfDay(nowMs), lowEnergy: Boolean(opts.lowEnergy),
       painNote: opts.painNote || "", painReported: false, plan,
       blockIdx: 0, setNum: 1, phase: "work",
       loggedSets: [], skippedBlocks: [], undoStack: [],
@@ -1675,60 +2020,61 @@ function openWorkoutDetailModal(workoutId) {
 async function openSettingsModal() {
   const st = await getStorageStatus(), s = state.settings, offlineReady = localStorage.getItem(OFFLINE_CACHE_FLAG) === "1";
   openModal(`
-    <div class="modal-head"><h3>Profile, Settings &amp; Backup</h3><button type="button" class="icon-btn" id="m-close">×</button></div>
+    <div class="modal-head"><h3>Settings &amp; Backup</h3><button type="button" class="icon-btn" id="m-close">×</button></div>
 
-    <div class="kicker orange">Personal Profile &amp; Muscle Priorities</div>
-    <p class="small">Shubham · 18 · India (IST). Priorities: Chest highest; Forearms/Thighs/Calves 8.5; Back/Shoulders/Abs 7. Right shoulder protected.</p>
-
-    <div class="kicker orange" style="margin-top:10px;">Glass &amp; Wallpaper</div>
-    <div class="field-grid-2">
-      <div><label class="field-label" for="set-opacity">Opacity (${Math.round(s.glassAlpha * 100)}%)</label><input id="set-opacity" type="range" min="10" max="85" value="${Math.round(s.glassAlpha * 100)}" style="width:100%;accent-color:var(--accent-bright);" /></div>
-      <div><label class="field-label" for="set-blur">Blur (${s.glassBlur}px)</label><input id="set-blur" type="range" min="0" max="24" value="${s.glassBlur}" style="width:100%;accent-color:var(--accent-bright);" /></div>
-    </div>
-    <button type="button" class="btn btn-sm" id="set-save-fav" style="margin-bottom:8px;">★ Save as My Fav</button>
-
-    <div class="toggle-row"><span>24-hour clock</span><label class="switch"><input type="checkbox" id="set-24h" ${s.timeFormat==="24h"?"checked":""}><span class="switch-slider"></span></label></div>
-    <div class="toggle-row"><span>Show body metrics on Home</span><label class="switch"><input type="checkbox" id="set-bodyhome" ${s.showBodyOnHome?"checked":""}><span class="switch-slider"></span></label></div>
-    <div class="toggle-row"><span>Keep screen awake</span><label class="switch"><input type="checkbox" id="set-wake" ${s.wakeLockEnabled?"checked":""}><span class="switch-slider"></span></label></div>
-    <div class="toggle-row"><span>Rest vibration</span><label class="switch"><input type="checkbox" id="set-vib" ${s.restVibrate?"checked":""}><span class="switch-slider"></span></label></div>
-    <div class="toggle-row"><span>Rest completion beep</span><label class="switch"><input type="checkbox" id="set-beep" ${s.restBeep?"checked":""}><span class="switch-slider"></span></label></div>
-    <div class="toggle-row"><span>Silent workout mode</span><label class="switch"><input type="checkbox" id="set-silent" ${s.silentMode?"checked":""}><span class="switch-slider"></span></label></div>
-    <div class="toggle-row"><span>Body-fat calculator</span><label class="switch"><input type="checkbox" id="set-bf" ${s.bodyFatCalcEnabled?"checked":""}><span class="switch-slider"></span></label></div>
-    <div class="toggle-row"><span>Sunday reminder time</span><input id="set-rem-time" type="time" class="input" style="width:120px;min-height:38px;" value="${escapeHtml(s.reminderTime || "08:00")}"/></div>
-
-    <div class="kicker sky" style="margin-top:12px;">Backup &amp; Survive Chrome Wipe</div>
-    <p class="small">Browser IndexedDB (${(st.usageBytes/1048576).toFixed(2)} MB · ${offlineReady ? "Offline ready ✓" : "Not cached"}). Last backup: <strong>${s.lastBackupAt ? formatShortDate(s.lastBackupAt.slice(0,10)) : "Never"}</strong></p>
-    <div class="btn-row">
-      <button type="button" class="btn btn-primary btn-sm" id="set-backup-json">Back up JSON</button>
-      <button type="button" class="btn btn-sm" id="set-restore-json">Restore JSON</button>
-      <button type="button" class="btn btn-sm" id="set-backup-imgs">JSON + photos</button>
-    </div>
-    <div class="btn-row" style="margin-top:8px;">
-      <button type="button" class="btn btn-sm" id="set-csv-wrk">CSV Workouts</button>
-      <button type="button" class="btn btn-sm" id="set-csv-sets">CSV Sets</button>
-      <button type="button" class="btn btn-sm" id="set-csv-meas">CSV Body</button>
-      <button type="button" class="btn btn-sm btn-sky" id="set-ics">.ics Reminders</button>
+    <div class="card-tight" style="background:rgba(255,244,232,0.04);border:1px solid rgba(255,240,224,0.12);margin-bottom:10px;">
+      <div class="kicker orange">1. Appearance &amp; Workout Sound</div>
+      <div class="field-grid-2">
+        <div><label class="field-label" for="set-opacity">Glass opacity (${Math.round(s.glassAlpha * 100)}%)</label><input id="set-opacity" type="range" min="10" max="85" value="${Math.round(s.glassAlpha * 100)}" style="width:100%;accent-color:var(--accent-bright);" /></div>
+        <div><label class="field-label" for="set-blur">Blur (${s.glassBlur}px)</label><input id="set-blur" type="range" min="0" max="24" value="${s.glassBlur}" style="width:100%;accent-color:var(--accent-bright);" /></div>
+      </div>
+      <button type="button" class="btn btn-sm" id="set-save-fav" style="margin-bottom:6px;">★ Save Glass Preset</button>
+      <div class="toggle-row"><span>24-hour clock</span><label class="switch"><input type="checkbox" id="set-24h" ${s.timeFormat==="24h"?"checked":""}><span class="switch-slider"></span></label></div>
+      <div class="toggle-row"><span>Keep screen awake during workouts</span><label class="switch"><input type="checkbox" id="set-wake" ${s.wakeLockEnabled?"checked":""}><span class="switch-slider"></span></label></div>
+      <div class="toggle-row"><span>Rest end beep &amp; vibrate</span><label class="switch"><input type="checkbox" id="set-rest-alert" ${(s.restVibrate || s.restBeep) && !s.silentMode ? "checked" : ""}><span class="switch-slider"></span></label></div>
     </div>
 
-    <details style="margin-top:10px;">
-      <summary class="small" style="cursor:pointer;color:var(--sky-cyan);font-weight:700;">Optional GitHub Cloud Backup (token saved locally only)</summary>
-      <div style="padding-top:8px;display:grid;gap:6px;">
-        <input id="gh-owner" class="input" placeholder="Owner (Shubx-13)" value="${escapeHtml(s.ghOwner)}"/>
+    <div class="card-tight" style="background:rgba(255,244,232,0.04);border:1px solid rgba(255,240,224,0.12);margin-bottom:10px;">
+      <div class="kicker orange">2. Profile &amp; Privacy</div>
+      <p class="small" style="margin-bottom:6px;">Shubham · 79.1 kg baseline · Right shoulder protected · Focus: Chest, Forearms, Thighs, Calves.</p>
+      <div class="toggle-row"><span>Show body weight on Home</span><label class="switch"><input type="checkbox" id="set-bodyhome" ${s.showBodyOnHome?"checked":""}><span class="switch-slider"></span></label></div>
+      <div class="toggle-row"><span>Navy body-fat calculator</span><label class="switch"><input type="checkbox" id="set-bf" ${s.bodyFatCalcEnabled?"checked":""}><span class="switch-slider"></span></label></div>
+      <div class="toggle-row"><span>Sunday check-in reminder</span><input id="set-rem-time" type="time" class="input" style="width:120px;min-height:38px;" value="${escapeHtml(s.reminderTime || "08:00")}"/></div>
+    </div>
+
+    <div class="card-tight" style="background:rgba(255,244,232,0.04);border:1px solid rgba(255,240,224,0.12);margin-bottom:10px;">
+      <div class="kicker sky">3. Backup &amp; Export (${(st.usageBytes/1048576).toFixed(2)} MB · ${offlineReady ? "Offline ready ✓" : "Syncing"})</div>
+      <p class="small">Last backup: <strong>${s.lastBackupAt ? formatShortDate(s.lastBackupAt.slice(0,10)) : "Never"}</strong></p>
+      <div class="btn-row">
+        <button type="button" class="btn btn-primary btn-sm" id="set-backup-json">Back up JSON</button>
+        <button type="button" class="btn btn-sm" id="set-restore-json">Restore JSON</button>
+        <button type="button" class="btn btn-sm" id="set-backup-imgs">JSON + photos</button>
+      </div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button type="button" class="btn btn-sm" id="set-csv-wrk">CSV Workouts</button>
+        <button type="button" class="btn btn-sm" id="set-csv-sets">CSV Sets</button>
+        <button type="button" class="btn btn-sm" id="set-csv-meas">CSV Body</button>
+      </div>
+    </div>
+
+    <details style="margin-top:8px;">
+      <summary class="small" style="cursor:pointer;color:var(--text-muted);font-weight:700;">Advanced options (GitHub backup, .ics, Preview date, Delete) ▾</summary>
+      <div style="padding-top:10px;display:grid;gap:8px;">
+        <button type="button" class="btn btn-sm btn-sky" id="set-ics">Export .ics Calendar Reminders</button>
+        <div class="field-grid-2">
+          <input id="set-preview-date" class="input" type="date" value="${escapeHtml(s.previewDateOverride || "")}" />
+          <button type="button" class="btn btn-sm" id="set-clear-preview">Reset to Live IST</button>
+        </div>
+        <input id="gh-owner" class="input" placeholder="GitHub Owner (Shubx-13)" value="${escapeHtml(s.ghOwner)}"/>
         <input id="gh-repo" class="input" placeholder="Private backup repo name" value="${escapeHtml(s.ghRepo)}"/>
         <input id="gh-token" class="input" type="password" placeholder="Fine-grained PAT (Contents: Read/Write)" value="${escapeHtml(s.ghToken)}"/>
-        <button type="button" class="btn btn-sky btn-sm" id="gh-push-btn">Push backup to GitHub now</button>
+        <button type="button" class="btn btn-sky btn-sm" id="gh-push-btn">Push JSON backup to GitHub</button>
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm" id="set-redl">Re-run offline kit</button>
+          <button type="button" class="btn btn-danger btn-sm" id="set-wipe">Delete all data</button>
+        </div>
       </div>
     </details>
-
-    <div class="kicker" style="margin-top:12px;">Preview Date &amp; Offline Kit</div>
-    <div class="field-grid-2">
-      <input id="set-preview-date" class="input" type="date" value="${escapeHtml(s.previewDateOverride || "")}" />
-      <button type="button" class="btn btn-sm" id="set-clear-preview">Live IST</button>
-    </div>
-    <div class="btn-row" style="margin-top:8px;">
-      <button type="button" class="btn btn-sm" id="set-redl">Re-run download bar</button>
-      <button type="button" class="btn btn-danger btn-sm" id="set-wipe">Delete my data</button>
-    </div>
   `, (sh) => {
     sh.querySelector("#m-close").onclick = closeModal;
     const save = async () => { await safeDbPut("settings", state.settings); applyGlassVars(); renderTab(state.activeTab); };
@@ -1738,9 +2084,7 @@ async function openSettingsModal() {
     sh.querySelector("#set-24h").onchange = (e) => { state.settings.timeFormat = e.target.checked ? "24h" : "12h"; save(); };
     sh.querySelector("#set-bodyhome").onchange = (e) => { state.settings.showBodyOnHome = e.target.checked; save(); };
     sh.querySelector("#set-wake").onchange = (e) => { state.settings.wakeLockEnabled = e.target.checked; save(); };
-    sh.querySelector("#set-vib").onchange = (e) => { state.settings.restVibrate = e.target.checked; save(); };
-    sh.querySelector("#set-beep").onchange = (e) => { state.settings.restBeep = e.target.checked; save(); };
-    sh.querySelector("#set-silent").onchange = (e) => { state.settings.silentMode = e.target.checked; save(); };
+    sh.querySelector("#set-rest-alert").onchange = (e) => { const on = e.target.checked; state.settings.restVibrate = on; state.settings.restBeep = on; state.settings.silentMode = !on; save(); };
     sh.querySelector("#set-bf").onchange = (e) => { state.settings.bodyFatCalcEnabled = e.target.checked; save(); };
     sh.querySelector("#set-rem-time").onchange = (e) => { state.settings.reminderTime = e.target.value; save(); };
     sh.querySelector("#set-preview-date").onchange = (e) => { state.settings.previewDateOverride = e.target.value || null; save(); };
@@ -1785,21 +2129,36 @@ async function openSettingsModal() {
   });
 }
 
+function launchHeartBurst() {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+  const burst = document.createElement("div");
+  const heartColors = ["#ff684b", "#ff9770", "#f0eeee", "#f2a7a1"];
+  burst.className = "heart-burst";
+  for (let index = 0; index < 38; index += 1) {
+    const heart = document.createElement("span");
+    const angle = (Math.PI * 2 * index) / 38 + (Math.random() - 0.5) * 0.35;
+    const distance = 150 + Math.random() * 720;
+    heart.className = "heart-particle";
+    heart.textContent = "♥";
+    heart.style.setProperty("--heart-color", heartColors[index % heartColors.length]);
+    heart.style.setProperty("--heart-size", `${14 + Math.random() * 28}px`);
+    heart.style.setProperty("--heart-x", `${Math.cos(angle) * distance}px`);
+    heart.style.setProperty("--heart-y", `${Math.sin(angle) * distance}px`);
+    heart.style.setProperty("--heart-rotate", `${-180 + Math.random() * 360}deg`);
+    heart.style.animationDelay = `${Math.random() * 0.13}s`;
+    burst.appendChild(heart);
+  }
+  document.body.appendChild(burst);
+  window.setTimeout(() => burst.remove(), 1600);
+}
+
 function initHeartSignature() {
-  const btn = $("#love-easter-egg"), cv = $("#fx-heart-canvas"); if (!btn || !cv) return;
-  let hearts = [], raf = 0; const ctx = cv.getContext("2d");
-  const tick = () => {
-    if (!hearts.length) { ctx.clearRect(0, 0, cv.width, cv.height); raf = 0; return; }
-    cv.width = window.innerWidth; cv.height = window.innerHeight; ctx.clearRect(0, 0, cv.width, cv.height);
-    hearts = hearts.filter((h) => h.a > 0.02);
-    for (const h of hearts) { h.x += h.vx; h.y += h.vy; h.vy += 0.08; h.a *= 0.985; ctx.globalAlpha = h.a; ctx.font = `${h.sz}px serif`; ctx.fillStyle = h.c; ctx.fillText("♥", h.x, h.y); }
-    ctx.globalAlpha = 1; raf = requestAnimationFrame(tick);
-  };
-  btn.onclick = (e) => {
+  const btn = $("#love-easter-egg");
+  if (!btn) return;
+  btn.onclick = () => {
     if (document.body.classList.contains("workout-focus-mode")) return;
-    const cols = ["#fb7185", "#fbbf24", "#fb923c", "#f472b6", "#e86a33"];
-    for (let i = 0; i < 18; i++) hearts.push({ x: e.clientX || window.innerWidth / 2, y: e.clientY || window.innerHeight - 60, vx: (Math.random() - 0.5) * 6, vy: -3 - Math.random() * 5, sz: 14 + Math.random() * 14, a: 1, c: cols[i % cols.length] });
-    if (!raf) raf = requestAnimationFrame(tick);
+    launchHeartBurst();
+    window.scrollTo({ top: 0, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth" });
   };
 }
 
@@ -1807,8 +2166,14 @@ function startClockLoop() {
   clearInterval(state.timerInterval);
   state.timerInterval = setInterval(() => {
     const now = Date.now(), tStr = getDisplayClock(now);
-    const hc = $("#home-live-clock"); if (hc) hc.textContent = tStr;
+    const livePill = $("#today-live-clock"); if (livePill) livePill.textContent = formatLiveWatch(now);
     const ts = $("#top-clock-sub"); if (ts) ts.textContent = tStr.slice(0, 5);
+    const cd = getExamCountdownParts(now);
+    const dEl = document.querySelector("[data-cd-d]"), hEl = document.querySelector("[data-cd-h]"), mEl = document.querySelector("[data-cd-m]"), sEl = document.querySelector("[data-cd-s]");
+    if (dEl) dEl.textContent = String(cd.days);
+    if (hEl) hEl.textContent = String(cd.hours).padStart(2, "0");
+    if (mEl) mEl.textContent = String(cd.mins).padStart(2, "0");
+    if (sEl) sEl.textContent = String(cd.secs).padStart(2, "0");
     if (state.checkpoint && state.activeTab === "train") {
       const live = computeLiveTimer(state.checkpoint, now);
       const rem = $("#live-visit-rem"), elap = $("#live-visit-elap"), tm = $("#live-tm-used"), rest = $("#live-rest-rem");
@@ -1841,7 +2206,7 @@ async function boot() {
   $("#brand-home").onclick = () => switchTab("home");
   $("#btn-glass-mode").onclick = cycleGlassMode;
   $("#btn-open-settings").onclick = openSettingsModal;
-  $("#back-to-top").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
+  $("#back-to-top").onclick = () => { launchHeartBurst(); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
   const finishBoot = () => {
     renderHome(); syncDock("home"); startClockLoop();

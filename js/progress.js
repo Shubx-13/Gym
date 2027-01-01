@@ -98,15 +98,15 @@ function renderOverview(root, state, ctx) {
   // Total cycle planned approx 8 + 35 + ~58 = ~101 sessions
   const overallWorkPct = Math.min(1, doneWorkouts.length / 101);
   const rings = [
-    { r: 70, color: "#fb923c", pct: cycle.fraction, label: "Cycle Days", val: `${cycle.dayNumber}/181`, sub: cycle.phaseLabel },
-    { r: 54, color: "#fbbf24", pct: overallWorkPct, label: "Workouts", val: `${doneWorkouts.length} done`, sub: `${strengthCnt} strength · ${easyCnt} easy` },
-    { r: 38, color: "#f472b6", pct: Math.min(1, wkDone / wkTarget), label: "This Week", val: `${wkDone}/${wkTarget}`, sub: `${Math.max(0, wkTarget - wkDone)} remaining` },
-    { r: 22, color: "#38bdf8", pct: challenge.creditedCount / challenge.targetCredits, label: "21-Day Pass", val: `${challenge.creditedCount}/21`, sub: challenge.completed ? "Challenge complete ✓" : `${challenge.remaining} left` }
+    { r: 72, color: "#fb923c", pct: cycle.fraction, label: "Cycle Days", val: `${cycle.dayNumber}/181`, sub: cycle.phaseLabel },
+    { r: 58, color: "#fbbf24", pct: overallWorkPct, label: "Workouts", val: `${doneWorkouts.length} done`, sub: `${strengthCnt} strength · ${easyCnt} easy` },
+    { r: 44, color: "#f472b6", pct: Math.min(1, wkDone / wkTarget), label: "This Week", val: `${wkDone}/${wkTarget}`, sub: `${Math.max(0, wkTarget - wkDone)} remaining` },
+    { r: 30, color: "#38bdf8", pct: challenge.creditedCount / challenge.targetCredits, label: "21-Day Pass", val: `${challenge.creditedCount}/21`, sub: challenge.completed ? "Challenge complete ✓" : `${challenge.remaining} left` }
   ];
   const svgRings = rings.map((rg) => {
     const c = 2 * Math.PI * rg.r;
-    return `<circle class="ring-track" cx="84" cy="84" r="${rg.r}" stroke="${rg.color}" stroke-width="10"/>
-            <circle class="ring-prog" cx="84" cy="84" r="${rg.r}" stroke="${rg.color}" stroke-width="10" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - Math.max(0.02, rg.pct))).toFixed(2)}"/>`;
+    return `<circle class="ring-track" cx="84" cy="84" r="${rg.r}" stroke="${rg.color}" stroke-width="9"/>
+            <circle class="ring-prog" cx="84" cy="84" r="${rg.r}" stroke="${rg.color}" stroke-width="9" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - Math.max(0.02, rg.pct))).toFixed(2)}"/>`;
   }).join("");
 
   // Calculators (Section 11)
@@ -138,13 +138,13 @@ function renderOverview(root, state, ctx) {
   root.innerHTML = `
     <div class="card panel-solid">
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;">
-        <h3>Activity Rings</h3>
-        <span class="tabular" style="font-size:22px;font-weight:850;color:#fde68a;">${Math.round(cycle.fraction * 100)}%</span>
+        <h3>Mastery Rings</h3>
+        <span class="tabular" style="font-size:22px;font-weight:850;color:#fde68a;">${Math.round(overallWorkPct * 100)}%</span>
       </div>
       <div class="rings-body">
         <div class="rings-svg-wrap">
           <svg viewBox="0 0 168 168" aria-label="Study-style concentric progress rings">${svgRings}</svg>
-          <div class="rings-center"><div class="big tabular">Day ${cycle.dayNumber}</div><div class="cap">of 181</div></div>
+          <div class="rings-center"><div class="big tabular">${Math.round(overallWorkPct * 100)}%</div><div class="cap">DONE</div></div>
         </div>
         <div class="ring-legend">
           ${rings.map((rg) => `<div class="legend-item"><span class="legend-dot" style="background:${rg.color}"></span><div style="flex:1;min-width:0;"><div class="legend-top"><span>${rg.label}</span><span class="tabular" style="color:${rg.color}">${rg.val}</span></div><div class="legend-sub">${escapeHtml(rg.sub)}</div></div></div>`).join("")}
