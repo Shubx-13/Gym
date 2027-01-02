@@ -7,7 +7,8 @@
 
 import {
   escapeHtml, formatShortDate,
-  computeChallengeState, getCycleStatus
+  computeChallengeState, getCycleStatus,
+  computeAchievementBadges, calculateNavyBodyFat
 } from "./core.js";
 
 function buildWeightTrendSvg(points, startWeight) {
@@ -76,9 +77,19 @@ export function renderProgressTab(root, state, ctx) {
   const challenge = computeChallengeState(state.attendance, todayKey, state.profile.challengeStartCredits || 15, state.profile.challengeTargetCredits || 21);
   const startWeight = Number(state.profile.baseline.weightKg || 79.1);
 
-  const weightEntries = state.measurements.filter((m) => m.weightKg != null);
+  const wtByDate = new Map();
+  const sortedMeas = state.measurements.slice().sort((a, z) => a.date.localeCompare(z.date) || String(a.savedAt || "").localeCompare(String(z.savedAt || "")));
+  for (const m of sortedMeas) if (m.weightKg != null) wtByDate.set(m.date, m);
+  const weightEntries = Array.from(wtByDate.values());
   const currentWeight = weightEntries.length ? Number(weightEntries[weightEntries.length - 1].weightKg) : startWeight;
   if (state.quickWeightDraft == null) state.quickWeightDraft = currentWeight;
+
+  const waistEntries = sortedMeas.filter((m) => m.waistNavelCm != null);
+  const neckEntries = sortedMeas.filter((m) => m.neckCm != null);
+  const latestWaist = waistEntries.length ? Number(waistEntries[waistEntries.length - 1].waistNavelCm) : Number(state.profile.baseline.waistNavelCm || 98);
+  const latestNeck = neckEntries.length ? Number(neckEntries[neckEntries.length - 1].neckCm) : state.profile.baseline.neckCm;
+  const bfRes = calculateNavyBodyFat({ heightCm: state.profile.baseline.heightCm || 170, navelCm: latestWaist, neckCm: latestNeck });
+  const badges = computeAchievementBadges({ workouts: state.workouts, challenge, measurements: state.measurements, equipmentMeta: state.equipmentMeta, todayKey });
 
   // Week sprint progress (Goal-Gradient micro-chunk!)
   const weekDays = dayMeta ? state.calendar.days.filter((d) => d.weekId === dayMeta.weekId) : [];
@@ -159,8 +170,11 @@ export function renderProgressTab(root, state, ctx) {
 
       <div class="stats-row-3" style="margin-top:12px;">
         <div class="stat-box"><div class="stat-val tabular">${currentWeight} kg</div><div class="stat-lbl">Current wt</div></div>
-        <div class="stat-box"><div class="stat-val tabular">${doneWorkouts.length}</div><div class="stat-lbl">Sessions</div></div>
+        <div class="stat-box"><div class="stat-val tabular">${latestWaist} cm</div><div class="stat-lbl">${bfRes.value != null ? `Est. ${bfRes.value}% BF` : "Navel waist"}</div></div>
         <div class="stat-box"><div class="stat-val tabular">${knownMachinesCount}/${totalMachines}</div><div class="stat-lbl">Known</div></div>
+      </div>
+      <div class="badge-strip" aria-label="Milestones">
+        ${badges.map((b) => `<span class="ms-pill ${b.earned ? "is-earned" : ""}" title="${escapeHtml(b.desc)}">${b.earned ? "🏆" : "○"} ${escapeHtml(b.title)}</span>`).join("")}
       </div>
     </div>
 
@@ -174,9 +188,12 @@ export function renderProgressTab(root, state, ctx) {
       ${!challenge.completed ? `<button type="button" class="btn btn-sky btn-block btn-sm" id="pg-stamp-today">✓ Stamp Today Present (+1)</button>` : `<div class="small" style="color:var(--meadow-emerald);font-weight:750;">🏆 21-Day Pass Complete (${challenge.totalVisitsConfirmed} visits logged)</div>`}
     </div>
 
-    <!-- Ultra-Simple 1-Tap Weight Logger -->
+    <!-- Ultra-Simple 1-Tap Weight Logger + Body Tape & BF% -->
     <div class="card panel-solid">
-      <div class="kicker sky">Quick Log Weight · ${formatShortDate(todayKey)}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div class="kicker sky" style="margin:0;">Quick Log Weight · ${formatShortDate(todayKey)}</div>
+        <button type="button" class="pill-btn" id="pg-open-tape">📏 Body Tape &amp; BF%</button>
+      </div>
       <div class="ql-stepper-row">
         <div class="ql-weight-pill">
           <button type="button" id="ql-w-m5">-0.5</button>
@@ -283,18 +300,23 @@ export function renderProgressTab(root, state, ctx) {
   root.querySelector("#ql-w-p1").onclick = () => stepW(0.1);
   root.querySelector("#ql-w-p5").onclick = () => stepW(0.5);
 
-  root.querySelector("#ql-save-weight").onclick = async () => {
+  const saveWeightBtn = root.querySelector("#ql-save-weight");
+  saveWeightBtn.onclick = async () => {
+    if (saveWeightBtn.disabled) return;
+    saveWeightBtn.disabled = true;
     const val = Number(state.quickWeightDraft.toFixed(1));
     const rec = { id: `meas_${todayKey}`, date: todayKey, type: "weekly", weightKg: val, savedAt: new Date().toISOString() };
-    await ctx.safeDbPut("measurements", rec);
     state.measurements = state.measurements.filter((m) => !(m.date === todayKey && m.type === "weekly") && m.id !== rec.id);
     state.measurements.push(rec);
     state.measurements.sort((a, z) => a.date.localeCompare(z.date));
+    await ctx.safeDbPut("measurements", rec);
     if (navigator.vibrate) try { navigator.vibrate([12, 30, 12]); } catch {}
     ctx.launchHeartBurst();
     ctx.showToast(`Logged ${val} kg!`);
     renderProgressTab(root, state, ctx);
   };
+
+  root.querySelector("#pg-open-tape")?.addEventListener("click", () => ctx.openBodyTapeModal());
 
   root.querySelector("#pg-stamp-today")?.addEventListener("click", () => ctx.stampTodayAttendance(() => renderProgressTab(root, state, ctx)));
   root.querySelector("#cmp-pick-before").onclick = () => ctx.triggerTransformPhotoUpload("photo_before");

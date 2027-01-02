@@ -1,9 +1,9 @@
 /* ==========================================================================
-   GYM 2027 — Offline Service Worker (v8 · True 4K Cache Bust)
+   GYM 2027 — Offline Service Worker (v9 · True 4K Cache Bust)
    ========================================================================== */
 
-const SHELL_CACHE = "gym2027-shell-v8";
-const MEDIA_CACHE = "gym2027-media-v8";
+const SHELL_CACHE = "gym2027-shell-v9";
+const MEDIA_CACHE = "gym2027-media-v9";
 const VALID = new Set([SHELL_CACHE, MEDIA_CACHE]);
 
 const SHELL_RE = /\.(html|css|js|json|webmanifest)$/i;

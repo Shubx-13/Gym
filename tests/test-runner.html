@@ -22,7 +22,7 @@
       getSafeBusySubstitute, computeLiveTimer, suggestNextLoad,
       computeFixedAdherence, computeFlexibleWeekSummary, escapeHtml,
       computeMuscleLoadMap, computeAchievementBadges, getMoveMuscleGroup,
-      TREADMILL_MAX_SEC
+      generateCheckInIcs, TREADMILL_MAX_SEC
     } from "../js/core.js";
     import { validateBackupObject } from "../js/storage.js";
 
@@ -155,6 +155,10 @@
         loadMap.Chest.sets === 1 && loadMap.Arms.sets === 0.5 &&
         loadMap.Shoulders.caution.includes("right shoulder") &&
         badges.find((b) => b.id === "day1").earned && badges.find((b) => b.id === "exam").earned && !badges.find((b) => b.id === "chal21").earned);
+
+      const icsOut = generateCheckInIcs(sundays.map((d) => d.date), new Set(monthlies.map((d) => d.date)), "08:00");
+      assert("Calendar export: ICS contains 26 Sunday & Monthly events",
+        icsOut.startsWith("BEGIN:VCALENDAR") && icsOut.includes("END:VCALENDAR") && (icsOut.match(/BEGIN:VEVENT/g) || []).length === 26);
 
       // 11. 25-Machine Personal Training Chart & 4K Asset Integrity
       const unlocks = Object.values(trn.monthlyUnlocks || {}).flat();

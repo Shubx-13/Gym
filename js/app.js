@@ -9,7 +9,8 @@
 import {
   escapeHtml, getIstParts, formatShortDate, formatLongDate,
   getCycleStatus, getNextStrengthLetter, checkSchedulingConflicts,
-  getSafeBusySubstitute, getMoveMuscleGroup
+  getSafeBusySubstitute, getMoveMuscleGroup,
+  calculateNavyBodyFat, generateCheckInIcs
 } from "./core.js";
 import {
   openDb, dbGet, dbGetAll, dbPut, dbDelete,
@@ -22,8 +23,8 @@ import { initLiveWallpaper } from "./wallpaper.js";
 import { renderProgressTab } from "./progress.js";
 
 const PASSCODE = "13713";
-const MEDIA_VER = "4k8";
-const OFFLINE_CACHE_FLAG = "gym2027_offline_ready_v8";
+const MEDIA_VER = "4k9";
+const OFFLINE_CACHE_FLAG = "gym2027_offline_ready_v9";
 const EXAM_TARGET_MS = Date.parse("2027-04-12T09:00:00+05:30");
 
 const QUOTES = [
@@ -82,6 +83,8 @@ const state = {
   machineSearch: "", machineCategory: "All",
   selectedTrainCode: null,
   cheatSheetMode: false,
+  wakeLockActive: false,
+  wakeLockSentinel: null,
   beastMode: false,
   seqState: null,
   photoUrls: new Map(),
@@ -301,9 +304,9 @@ async function runOfflinePreloader(onDone, force = false) {
   if (!force && localStorage.getItem(OFFLINE_CACHE_FLAG) === "1") { finishLoader(onDone); return; }
 
   const oldKeys = await caches.keys().catch(() => []);
-  await Promise.all(oldKeys.filter((k) => k.startsWith("gym2027-") && !k.endsWith("-v8")).map((k) => caches.delete(k)));
-  const shellCache = await caches.open("gym2027-shell-v8").catch(() => null);
-  const mediaCache = await caches.open("gym2027-media-v8").catch(() => null);
+  await Promise.all(oldKeys.filter((k) => k.startsWith("gym2027-") && !k.endsWith("-v9")).map((k) => caches.delete(k)));
+  const shellCache = await caches.open("gym2027-shell-v9").catch(() => null);
+  const mediaCache = await caches.open("gym2027-media-v9").catch(() => null);
   let done = 0, bytes = 0, failed = [];
   const t0 = performance.now();
 
@@ -605,7 +608,28 @@ async function stampTodayAttendance(onDone) {
 }
 
 function getProgressCtx() {
-  return { getTodayKey, getDayMeta, openWorkoutDetailModal, triggerTransformPhotoUpload, stampTodayAttendance, launchHeartBurst, safeDbPut, dbDelete, showToast };
+  return { getTodayKey, getDayMeta, openWorkoutDetailModal, openBodyTapeModal, triggerTransformPhotoUpload, stampTodayAttendance, launchHeartBurst, safeDbPut, dbDelete, showToast };
+}
+
+async function toggleWakeLock() {
+  if (!navigator.wakeLock) { showToast("Screen stays awake via phone settings"); return; }
+  if (state.wakeLockActive) {
+    state.wakeLockActive = false;
+    try { await state.wakeLockSentinel?.release(); } catch {}
+    state.wakeLockSentinel = null;
+    showToast("Screen auto-sleep restored");
+    renderTrain();
+    return;
+  }
+  try {
+    state.wakeLockSentinel = await navigator.wakeLock.request("screen");
+    state.wakeLockActive = true;
+    showToast("Screen stays Awake during sets ☀");
+  } catch {
+    state.wakeLockActive = false;
+    showToast("Wake lock blocked by browser");
+  }
+  renderTrain();
 }
 
 /* ==================== TAB 1 (DEFAULT): TRAIN TODAY (Hero + 2-Muscle Workout Sequence) ==================== */
@@ -739,7 +763,8 @@ function renderTrain() {
     <div class="card panel-solid">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
         <div class="kicker orange" style="margin:0;">Today's Gym · ${todayDoneAlready ? "Done ✓ (Switch freely)" : "2 Muscles / Day"}</div>
-        <div style="display:flex;gap:6px;align-items:center;">
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <button type="button" class="pill-btn ${state.wakeLockActive ? "is-raw" : ""}" id="tr-wake-toggle" title="Keep phone awake in gym">${state.wakeLockActive ? "☀ Awake ON" : "☀ Awake"}</button>
           <button type="button" class="pill-btn ${state.cheatSheetMode ? "is-raw" : ""}" id="tr-cheat-toggle">${state.cheatSheetMode ? "Full Cards" : "🧠 Pocket Mode"}</button>
           <span class="badge ${allDone ? "emerald" : "orange"} tabular" id="tr-count-badge">${doneCount} / ${items.length} Done</span>
         </div>
@@ -825,6 +850,7 @@ function renderTrain() {
                     <div class="small">${escapeHtml(it.target)} · ${escapeHtml(moveObj?.keyCue || "Move smoothly.")}</div>
                     <div style="display:flex;flex-wrap:wrap;gap:5px;">
                       ${activeLast ? `<span class="last-lift-chip">Last: ${activeLast.weight} kg × ${activeLast.reps}</span>` : ""}
+                      ${activeLast && !moveObj?.unloadedDefault && Number(activeLast.reps) >= Number(moveObj?.repMax || 10) && !isPr ? `<span class="last-lift-chip" style="border-color:rgba(52,211,153,0.45);color:#a7f3d0;">💡 Ready +2.5 kg?</span>` : ""}
                       ${isPr ? `<span class="last-lift-chip is-pr">🏆 NEW PR!</span>` : ""}
                       ${isTreadmill ? `<span class="last-lift-chip" style="color:#fde68a;">🏃 10 min Max Cap</span>` : ""}
                       ${isShoulderCare ? `<span class="last-lift-chip" style="color:#bae6fd;">🛡 Shoulder-safe depth</span>` : ""}
@@ -873,6 +899,7 @@ function renderTrain() {
     showToast(`${cd.days} days to 12 Apr · Sweat now, shine at IIM Indore 🎓`);
   });
 
+  $("#tr-wake-toggle")?.addEventListener("click", toggleWakeLock);
   $("#tr-cheat-toggle").onclick = () => { state.cheatSheetMode = !state.cheatSheetMode; renderTrain(); };
   $$("[data-tr-code]").forEach((b) => { b.onclick = () => { state.selectedTrainCode = b.dataset.trCode; renderTrain(); }; });
 
@@ -1196,9 +1223,14 @@ function renderPlan() {
 }
 
 function openDayPlanModal(dateKey) {
+  const meta = getDayMeta(dateKey);
   const curSlot = getEffectiveSlot(dateKey);
   const warnings = checkSchedulingConflicts(dateKey, curSlot, state.workouts, state.planOverrides);
   const done = state.workouts.some((w) => w.date === dateKey && w.status === "completed");
+  const tags = [
+    meta?.m15TrialOpportunity ? '<span class="badge gold">🎯 M15 Dip Trial Window</span>' : "",
+    meta?.monthlyCheckIn ? '<span class="badge sky">📏 Monthly Body Check-in</span>' : (meta?.weeklyCheckIn ? '<span class="badge orange">⚖ Sunday Weigh-in</span>' : "")
+  ].filter(Boolean).join(" ");
   const slots = [
     ["A", "Chest & Triceps"],
     ["B", "Back & Biceps"],
@@ -1209,13 +1241,14 @@ function openDayPlanModal(dateKey) {
   openModal(`
     <div class="modal-head"><h3>${formatLongDate(dateKey)}</h3><button type="button" class="icon-btn" id="m-close">×</button></div>
     <p class="small" style="margin-bottom:8px;">Current: <strong>${escapeHtml(getSessionTitle(curSlot))}</strong> ${done ? '<span class="badge emerald">✓ Done</span>' : ""}</p>
+    ${tags ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">${tags}</div>` : ""}
     ${warnings.length ? `<div class="small" style="color:var(--marigold);margin-bottom:8px;">⚠ ${escapeHtml(warnings[0])}</div>` : ""}
     <select id="plan-slot-sel" class="input">
       ${slots.map(([c, l]) => `<option value="${c}" ${curSlot === c || (c === "C" && (curSlot === "L1" || curSlot === "L2")) ? "selected" : ""}>${escapeHtml(l)}</option>`).join("")}
     </select>
     <div class="btn-row" style="margin-top:12px;">
       <button type="button" class="btn btn-primary" id="plan-save-btn">Save</button>
-      ${curSlot !== "REST" ? `<button type="button" class="btn btn-sky" id="plan-go-train">Open in Train →</button>` : ""}
+      <button type="button" class="btn btn-sky" id="plan-go-train">Open in Train →</button>
     </div>
   `, (sh) => {
     sh.querySelector("#m-close").onclick = closeModal;
@@ -1225,11 +1258,11 @@ function openDayPlanModal(dateKey) {
       state.planOverrides[dateKey] = rec; await safeDbPut("planOverrides", rec);
       closeModal(); showToast("Updated!"); renderPlan();
     };
-    sh.querySelector("#plan-go-train")?.addEventListener("click", () => {
+    sh.querySelector("#plan-go-train").onclick = () => {
       const val = sh.querySelector("#plan-slot-sel").value;
       state.selectedTrainCode = val === "REST" ? "A" : val;
       closeModal(); switchTab("train");
-    });
+    };
   });
 }
 
@@ -1253,11 +1286,12 @@ function renderSettings() {
 
     <div class="card panel-solid">
       <div class="kicker sky">Backup &amp; Export</div>
-      <p class="small">Keep your workouts, weight curve, and Start/Present photos safe if switching phones or clearing Chrome.</p>
+      <p class="small">Keep workouts, measurements, and photos safe. Last backup: <strong>${s.lastBackupAt ? `${formatShortDate(s.lastBackupAt.slice(0, 10))} ✓` : "Not yet"}</strong></p>
       <div class="btn-row" style="margin-top:10px;">
         <button type="button" class="btn btn-primary btn-sm" id="hm-backup-json">Save JSON Backup</button>
         <button type="button" class="btn btn-sm" id="hm-restore-json">Restore JSON</button>
         <button type="button" class="btn btn-sm" id="hm-csv">Export CSV</button>
+        <button type="button" class="btn btn-sm" id="hm-ics">Reminders (.ics)</button>
       </div>
     </div>
 
@@ -1287,8 +1321,14 @@ function renderSettings() {
   $("#hm-24h").onchange = async (e) => { state.settings.timeFormat = e.target.checked ? "24h" : "12h"; await safeDbPut("settings", state.settings); renderSettings(); };
   $("#hm-sound").onchange = async (e) => { state.settings.soundEffects = e.target.checked; await safeDbPut("settings", state.settings); if (e.target.checked) playChime("done"); showToast(e.target.checked ? "Chimes ON 🔔" : "Silent mode"); };
   $("#hm-save-fav").onclick = async () => { state.settings.favAlpha = state.settings.glassAlpha; state.settings.favBlur = state.settings.glassBlur; state.settings.glassMode = "fav"; applyGlassVars(); await safeDbPut("settings", state.settings); showToast("Saved ★ My Fav"); renderSettings(); };
-  $("#hm-backup-json").onclick = async () => { const bk = await exportFullBackup({ includeImages: true }); downloadTextFile(`gym2027-backup-${todayKey}.json`, JSON.stringify(bk)); state.settings.lastBackupAt = new Date().toISOString(); await safeDbPut("settings", state.settings); showToast("Backup downloaded!"); };
+  $("#hm-backup-json").onclick = async () => { const bk = await exportFullBackup({ includeImages: true }); downloadTextFile(`gym2027-backup-${todayKey}.json`, JSON.stringify(bk)); state.settings.lastBackupAt = new Date().toISOString(); await safeDbPut("settings", state.settings); showToast("Backup downloaded!"); renderSettings(); };
   $("#hm-csv").onclick = () => downloadTextFile("gym2027-workouts.csv", buildCsv(["date","sessionCode","status","completedSets","note"], state.workouts.map((w) => [w.date,w.sessionCode,w.status,w.completedSets,w.note])), "text/csv");
+  $("#hm-ics").onclick = () => {
+    const sundays = state.calendar.days.filter((d) => d.weeklyCheckIn).map((d) => d.date);
+    const monthly = new Set(state.calendar.days.filter((d) => d.monthlyCheckIn).map((d) => d.date));
+    downloadTextFile("gym2027-checkins.ics", generateCheckInIcs(sundays, monthly, "08:00"), "text/calendar");
+    showToast("Calendar reminders exported ✓");
+  };
   $("#hm-restore-json").onclick = () => {
     const inp = $("#hidden-json-import"); inp.value = "";
     inp.onchange = async () => {
@@ -1303,6 +1343,64 @@ function renderSettings() {
   };
   $("#hm-redl").onclick = () => { localStorage.removeItem(OFFLINE_CACHE_FLAG); runOfflinePreloader(() => switchTab("train"), true); };
   $("#hm-wipe").onclick = async () => { if (confirm("Erase ALL local data and reset?") && confirm("Are you 100% sure?")) { await deleteAllData(); location.reload(); } };
+}
+
+function openBodyTapeModal() {
+  const todayKey = getTodayKey();
+  const baseW = Number(state.profile.baseline.weightKg || 79.1);
+  const baseWaist = Number(state.profile.baseline.waistNavelCm || 98);
+  const latestW = state.measurements.filter((m) => m.weightKg != null).slice(-1)[0]?.weightKg ?? baseW;
+  const latestWaist = state.measurements.filter((m) => m.waistNavelCm != null).slice(-1)[0]?.waistNavelCm ?? baseWaist;
+  const latestNeck = state.measurements.filter((m) => m.neckCm != null).slice(-1)[0]?.neckCm ?? "";
+  const latestChest = state.measurements.filter((m) => m.chestCm != null).slice(-1)[0]?.chestCm ?? "";
+  const hCm = Number(state.profile.baseline.heightCm || 170);
+
+  openModal(`
+    <div class="modal-head"><div><div class="kicker sky">Navy BF% &amp; Measurements</div><h3>Body Tape Check-in</h3></div><button type="button" class="icon-btn" id="m-close">×</button></div>
+    <p class="small" style="margin-bottom:8px;">Baseline (${hCm} cm height): <strong>${baseW} kg</strong> · Navel waist <strong>${baseWaist} cm</strong></p>
+    <div class="field-grid-2">
+      <div><label class="field-label" for="tp-w">Weight (kg)</label><input id="tp-w" class="input" type="number" step="0.1" value="${latestW}" /></div>
+      <div><label class="field-label" for="tp-waist">Navel Waist (cm)</label><input id="tp-waist" class="input" type="number" step="0.5" value="${latestWaist}" /></div>
+      <div><label class="field-label" for="tp-neck">Neck (cm)</label><input id="tp-neck" class="input" type="number" step="0.5" value="${latestNeck}" placeholder="e.g. 38" /></div>
+      <div><label class="field-label" for="tp-chest">Chest (cm)</label><input id="tp-chest" class="input" type="number" step="0.5" value="${latestChest}" placeholder="Optional" /></div>
+    </div>
+    <div class="cheat-box" id="tp-preview" style="margin-top:8px;"></div>
+    <button type="button" class="btn btn-primary btn-block" style="margin-top:12px;" id="tp-save">Save Measurements ✓</button>
+  `, (sh) => {
+    sh.querySelector("#m-close").onclick = closeModal;
+    const refreshPrev = () => {
+      const n = Number(sh.querySelector("#tp-waist").value), nk = Number(sh.querySelector("#tp-neck").value), w = Number(sh.querySelector("#tp-w").value);
+      const bf = calculateNavyBodyFat({ heightCm: hCm, navelCm: n || null, neckCm: nk || null });
+      const wDiff = Number((w - baseW).toFixed(1)), nDiff = Number((n - baseWaist).toFixed(1));
+      sh.querySelector("#tp-preview").innerHTML = `<div class="small">Weight vs start: <strong>${wDiff >= 0 ? "+" : ""}${wDiff} kg</strong> · Waist vs 98 cm: <strong>${nDiff >= 0 ? "+" : ""}${nDiff} cm</strong><br/>Estimated Body Fat: <strong style="color:#fde68a;">${bf.value != null ? `${bf.value}%` : "Enter Neck cm above"}</strong></div>`;
+    };
+    ["#tp-w", "#tp-waist", "#tp-neck"].forEach((s) => sh.querySelector(s).addEventListener("input", refreshPrev));
+    refreshPrev();
+
+    sh.querySelector("#tp-save").onclick = async () => {
+      const wVal = Number(sh.querySelector("#tp-w").value);
+      const waistVal = Number(sh.querySelector("#tp-waist").value);
+      const neckVal = sh.querySelector("#tp-neck").value ? Number(sh.querySelector("#tp-neck").value) : null;
+      const chestVal = sh.querySelector("#tp-chest").value ? Number(sh.querySelector("#tp-chest").value) : null;
+      const bf = calculateNavyBodyFat({ heightCm: hCm, navelCm: waistVal, neckCm: neckVal });
+      const rec = {
+        id: `meas_monthly_${todayKey}`, date: todayKey, type: "monthly",
+        weightKg: Number.isFinite(wVal) ? wVal : null,
+        waistNavelCm: Number.isFinite(waistVal) ? waistVal : null,
+        neckCm: neckVal, chestCm: chestVal,
+        estimatedBodyFatPct: bf.value,
+        savedAt: new Date().toISOString()
+      };
+      state.measurements = state.measurements.filter((m) => m.id !== rec.id);
+      state.measurements.push(rec);
+      if (Number.isFinite(wVal)) state.quickWeightDraft = wVal;
+      await safeDbPut("measurements", rec);
+      closeModal();
+      playChime("done");
+      showToast(bf.value != null ? `Saved · Est. ${bf.value}% BF ✓` : "Measurements saved ✓");
+      renderTab(state.activeTab);
+    };
+  });
 }
 
 function triggerTransformPhotoUpload(slotId) {
@@ -1455,8 +1553,15 @@ async function boot() {
   $("#btn-glass-mode").onclick = cycleGlassMode;
   $("#love-easter-egg").onclick = () => { launchHeartBurst(); window.scrollTo({ top: 0, behavior: "smooth" }); };
   $("#back-to-top").onclick = () => { launchHeartBurst(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
 
   const finishBoot = () => {
+    navigator.storage?.persist?.().catch(() => {});
+    document.addEventListener("visibilitychange", async () => {
+      if (document.visibilityState === "visible" && state.wakeLockActive && navigator.wakeLock) {
+        try { state.wakeLockSentinel = await navigator.wakeLock.request("screen"); } catch {}
+      }
+    });
     switchTab("train", { keepScroll: true });
     startClockLoop();
   };
