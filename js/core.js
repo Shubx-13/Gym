@@ -338,16 +338,16 @@ export function buildSessionPlan(sessionCode, durationMode, training, options = 
     const clockKey = durationMode === "express" ? "recovery15" : (durationMode === "short" ? "recovery20" : "recovery45");
     const blocks = [];
     if (clockKey === "recovery45") {
-      blocks.push({ id: "treadmill", kind: "cardio", title: "Treadmill easy pace (10 min max)", durationSec: 600, isTreadmill: true, detail: "Your 10-min limit on M24 (comfortably inside the 15-min gym cap). Easy conversational incline or flat pace." });
-      blocks.push({ id: "core_glutes", kind: "mobility", title: "Core & Glute Activation", durationSec: 600, isTreadmill: false, detail: "Floor glute bridge (2×12) + Alternating heel taps (2×12) at light controlled tempo." });
-      blocks.push({ id: "technique", kind: "mobility", title: options.tourPair?.length ? `Light Machine Practice (${options.tourPair.join(" + ")})` : "Light Machine Technique & Orientation", durationSec: 900, isTreadmill: false, detail: options.tourPair?.length ? `Unloaded setup & seat-pin familiarisation for ${options.tourPair.join(" and ")}.` : "Unloaded machine setup practice (M06 hamstring curl / M12 calf raise / M07 row) — zero strain." });
-      blocks.push({ id: "bike_mobility", kind: "cooldown", title: "Light Bike Spin & Mobility", durationSec: 600, isTreadmill: false, detail: "Stationary bike (M04) easy RPM + wrist, hip & hamstring stretch." });
+      blocks.push({ id: "treadmill", kind: "cardio", title: "Treadmill brisk incline (10 min max)", durationSec: 600, isTreadmill: true, detail: "Steady cardio inside the 15-min gym cap." });
+      blocks.push({ id: "rear_delt", kind: "mobility", title: "Rear Delt Fly (M20)", durationSec: 600, isTreadmill: false, detail: "Shoulders balance & healthy rotator cuff." });
+      blocks.push({ id: "forearms", kind: "mobility", title: "Dumbbell Lateral Raise & Wrist Curls (M05)", durationSec: 900, isTreadmill: false, detail: "Capped delts + thick forearms on M01 bench." });
+      blocks.push({ id: "bike_finish", kind: "cooldown", title: "Stationary Bike Spin (M04)", durationSec: 600, isTreadmill: false, detail: "Moderate RPM spin cooldown." });
     } else if (clockKey === "recovery20") {
-      blocks.push({ id: "treadmill", kind: "cardio", title: "Treadmill easy pace (10 min max)", durationSec: 600, isTreadmill: true, detail: "10 min steady easy walk on M24." });
-      blocks.push({ id: "core_stretch", kind: "mobility", title: "Core Activation & Mobility", durationSec: 600, isTreadmill: false, detail: "Glute bridges + alternating heel taps + easy lower-body mobility." });
+      blocks.push({ id: "treadmill", kind: "cardio", title: "Treadmill (10 min max)", durationSec: 600, isTreadmill: true, detail: "10 min steady pace on M24." });
+      blocks.push({ id: "shoulders", kind: "mobility", title: "Rear Delt & Forearms (M20 / M05)", durationSec: 600, isTreadmill: false, detail: "Light controlled isolation." });
     } else {
-      blocks.push({ id: "treadmill", kind: "cardio", title: "Treadmill easy pace (10 min max)", durationSec: 600, isTreadmill: true, detail: "10 min steady easy walk on M24." });
-      blocks.push({ id: "mobility_stretch", kind: "cooldown", title: "Light Mobility Stretch", durationSec: 300, isTreadmill: false, detail: "Ankle, hip & wrist decompression." });
+      blocks.push({ id: "treadmill", kind: "cardio", title: "Treadmill (10 min max)", durationSec: 600, isTreadmill: true, detail: "10 min steady pace on M24." });
+      blocks.push({ id: "forearms_short", kind: "cooldown", title: "Wrist Curls (M05)", durationSec: 300, isTreadmill: false, detail: "Quick forearm finisher." });
     }
     const totalSec = blocks.reduce((acc, b) => acc + b.durationSec, 0);
     return { sessionCode, durationMode: clockKey, isRecovery: true, totalSec, treadmillLimitSec: TREADMILL_MAX_SEC, blocks, omittedByDesign: [] };
@@ -397,13 +397,14 @@ export function buildSessionPlan(sessionCode, durationMode, training, options = 
 /** One eligible alternative only, never duplicate in the same workout, never looping. */
 export function getSafeBusySubstitute(moveId, training, activeMoveIds = []) {
   const move = training.movements[moveId];
-  if (!move || !move.substitute) return { moveId: "easy_flat_walk", name: training.movements.easy_flat_walk.name, reason: "Fallback easy flat walk (no wait)." };
+  const fallback = training.movements.bike_rower_combo ? { moveId: "bike_rower_combo", name: training.movements.bike_rower_combo.name } : { moveId: "treadmill_10m", name: training.movements.treadmill_10m?.name || "Treadmill" };
+  if (!move || !move.substitute || !training.movements[move.substitute]) return { ...fallback, reason: `Switch to ${fallback.name} (no wait).` };
   const subId = move.substitute;
   const used = new Set(activeMoveIds.filter((id) => id !== moveId));
   if (used.has(subId)) {
-    return { moveId: "easy_flat_walk", name: training.movements.easy_flat_walk.name, reason: "Direct substitute is already in this session — switch to easy flat walk." };
+    return { ...fallback, reason: `Direct swap busy — use ${fallback.name}.` };
   }
-  return { moveId: subId, name: training.movements[subId]?.name || subId, reason: `Busy-station swap for ${move.name}` };
+  return { moveId: subId, name: training.movements[subId].name, reason: `Busy-station swap for ${move.name}` };
 }
 
 /**
@@ -534,23 +535,40 @@ export function generateCheckInIcs(sundays = [], monthlySet = new Set(), hhmm = 
 
 const MOVE_MUSCLE_MAP = {
   angled_leg_press: { primary: "Thighs", secondary: "Glutes" },
+  vertical_leg_press: { primary: "Thighs", secondary: "Glutes" },
+  lever_squat: { primary: "Thighs", secondary: "Glutes" },
   seated_leg_curl: { primary: "Thighs", secondary: "Hamstrings" },
   leg_extension: { primary: "Thighs", secondary: "Quads" },
   sit_to_stand: { primary: "Thighs", secondary: "Glutes" },
   floor_glute_bridge: { primary: "Glutes", secondary: "Thighs" },
+  ghd_extension: { primary: "Glutes", secondary: "Core" },
   seated_calf_raise: { primary: "Calves", secondary: "" },
   seated_heel_raise: { primary: "Calves", secondary: "" },
   seated_chest_press: { primary: "Chest", secondary: "Arms" },
+  pec_fly: { primary: "Chest", secondary: "Arms" },
+  barbell_bench_press: { primary: "Chest", secondary: "Arms" },
+  incline_bench_press: { primary: "Chest", secondary: "Arms" },
+  tricep_combo: { primary: "Arms", secondary: "Chest" },
+  bicep_combo: { primary: "Arms", secondary: "Forearms" },
   wall_push_up: { primary: "Chest", secondary: "Arms" },
   supported_row: { primary: "Back", secondary: "Arms" },
+  cable_tower_row: { primary: "Back", secondary: "Arms" },
   cable_row: { primary: "Back", secondary: "Arms" },
   lever_lat_pulldown: { primary: "Back", secondary: "Arms" },
+  rack_pullup_hang: { primary: "Back", secondary: "Forearms" },
+  rear_delt_fly: { primary: "Shoulders", secondary: "Back" },
+  db_lateral_raise: { primary: "Shoulders", secondary: "Arms" },
+  shoulder_press_machine: { primary: "Shoulders", secondary: "Arms" },
   seated_hammer_curl: { primary: "Arms", secondary: "Forearms" },
+  preacher_curl: { primary: "Arms", secondary: "Forearms" },
   wrist_extension: { primary: "Forearms", secondary: "Grip" },
+  knee_raise_station: { primary: "Core", secondary: "Grip" },
   alt_heel_taps: { primary: "Core", secondary: "" },
   seated_march: { primary: "Core", secondary: "" },
   m15_trial: { primary: "Chest", secondary: "Arms" },
-  easy_flat_walk: { primary: "Cardio", secondary: "Calves" }
+  treadmill_10m: { primary: "Cardio", secondary: "Calves" },
+  bike_rower_combo: { primary: "Cardio", secondary: "Full body" },
+  ski_erg: { primary: "Cardio", secondary: "Back" }
 };
 
 export function getMoveMuscleGroup(moveId) {

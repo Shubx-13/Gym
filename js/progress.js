@@ -1,30 +1,33 @@
 /* ==========================================================================
-   GYM 2027 — Progress Module (Normal Reliable Metrics + Playful Quick Log)
+   GYM 2027 — Progress Dashboard (Endowed Momentum Rings · ZERO 1% Demotivator)
+   - Mastery Rings (Active Challenge, Week Sprint, Machine Mastery)
+   - 21-Day Attendance Pass Stamps
+   - 1-Tap Quick Log Weight + Apple Swipe Start-vs-Present Compare + Curve
    ========================================================================== */
 
 import {
   escapeHtml, formatShortDate,
-  calculateNavyBodyFat, computeFixedAdherence, computeChallengeState, getCycleStatus
+  computeChallengeState, getCycleStatus
 } from "./core.js";
 
-function buildSmoothAreaChart(title, unit, points, baselineVal, color = "#fb923c") {
+function buildWeightTrendSvg(points, startWeight) {
   if (!points.length) {
     return `
       <div class="chart-box">
         <div style="display:flex;justify-content:space-between;align-items:baseline;">
-          <strong style="font-size:14px;">${escapeHtml(title)}</strong>
-          ${baselineVal != null ? `<span class="small tabular">Start: ${baselineVal} ${unit}</span>` : ""}
+          <strong style="font-size:14.5px;">Body Weight</strong>
+          <span class="small tabular">Start: ${startWeight} kg</span>
         </div>
-        <p class="small" style="margin:8px 0 2px;">Log your first reading above to draw your trend curve.</p>
+        <p class="small" style="margin:8px 0 2px;">Tap "Log Weight Today" above to draw your trend curve.</p>
       </div>`;
   }
 
   const allVals = points.map((p) => p.value);
-  if (baselineVal != null && Number.isFinite(baselineVal)) allVals.push(baselineVal);
-  const minV = Math.min(...allVals) - 0.5;
-  const maxV = Math.max(...allVals) + 0.5;
+  if (Number.isFinite(startWeight)) allVals.push(startWeight);
+  const minV = Math.min(...allVals) - 0.6;
+  const maxV = Math.max(...allVals) + 0.6;
   const span = Math.max(1, maxV - minV);
-  const W = 320, H = 128, padX = 14, padY = 16;
+  const W = 320, H = 122, padX = 14, padY = 16;
 
   const coords = points.map((p, i) => ({
     ...p,
@@ -36,34 +39,31 @@ function buildSmoothAreaChart(title, unit, points, baselineVal, color = "#fb923c
   const areaPath = coords.length > 1
     ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${H - padY} L ${coords[0].x.toFixed(1)} ${H - padY} Z`
     : "";
-
   const latest = points[points.length - 1];
-  const delta = baselineVal != null ? latest.value - baselineVal : (points.length > 1 ? latest.value - points[0].value : 0);
-  const deltaStr = `${delta >= 0 ? "+" : ""}${delta.toFixed(1)} ${unit}`;
-  const baseY = baselineVal != null ? (H - padY - ((baselineVal - minV) / span) * (H - padY * 2)) : null;
-  const gradId = `cg_${title.replace(/[^a-z0-9]/gi, "")}`;
+  const delta = Number((latest.value - startWeight).toFixed(1));
+  const baseY = H - padY - ((startWeight - minV) / span) * (H - padY * 2);
 
   return `
     <div class="chart-box">
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;">
-        <strong style="font-size:14.5px;">${escapeHtml(title)}</strong>
-        <span class="tabular" style="font-size:13.5px;font-weight:820;color:${color};">${latest.value} ${unit} (${deltaStr})</span>
+        <strong style="font-size:14.5px;">Weight Curve</strong>
+        <span class="tabular" style="font-size:14px;font-weight:840;color:#fb923c;">${latest.value} kg (${delta >= 0 ? "+" : ""}${delta} kg)</span>
       </div>
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(title)} trend">
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight trend">
         <defs>
-          <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="${color}" stop-opacity="0.34"/>
-            <stop offset="100%" stop-color="${color}" stop-opacity="0.0"/>
+          <linearGradient id="wtGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fb923c" stop-opacity="0.34"/>
+            <stop offset="100%" stop-color="#fb923c" stop-opacity="0"/>
           </linearGradient>
         </defs>
-        ${baseY != null ? `<line x1="${padX}" y1="${baseY.toFixed(1)}" x2="${W - padX}" y2="${baseY.toFixed(1)}" stroke="rgba(255,240,224,0.22)" stroke-dasharray="4 4" stroke-width="1"/>` : ""}
-        ${areaPath ? `<path d="${areaPath}" fill="url(#${gradId})"/>` : ""}
-        ${coords.length > 1 ? `<path d="${linePath}" fill="none" stroke="${color}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>` : ""}
-        ${coords.map((c) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.5" fill="${color}" stroke="#130d10" stroke-width="1.6"/>`).join("")}
+        <line x1="${padX}" y1="${baseY.toFixed(1)}" x2="${W - padX}" y2="${baseY.toFixed(1)}" stroke="rgba(255,240,224,0.22)" stroke-dasharray="4 4" stroke-width="1"/>
+        ${areaPath ? `<path d="${areaPath}" fill="url(#wtGrad)"/>` : ""}
+        ${coords.length > 1 ? `<path d="${linePath}" fill="none" stroke="#fb923c" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>` : ""}
+        ${coords.map((c) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.5" fill="#fb923c" stroke="#130d10" stroke-width="1.6"/>`).join("")}
       </svg>
       <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-top:4px;">
-        <span>${formatShortDate(points[0].date)}: ${points[0].value} ${unit}</span>
-        <span>Latest (${formatShortDate(latest.date)}): ${latest.value} ${unit}</span>
+        <span>Start: ${startWeight} kg</span>
+        <span>Latest (${formatShortDate(latest.date)}): ${latest.value} kg</span>
       </div>
     </div>`;
 }
@@ -71,83 +71,112 @@ function buildSmoothAreaChart(title, unit, points, baselineVal, color = "#fb923c
 export function renderProgressTab(root, state, ctx) {
   const todayKey = ctx.getTodayKey();
   const cycle = getCycleStatus(todayKey);
+  const dayMeta = ctx.getDayMeta(todayKey);
   const doneWorkouts = state.workouts.filter((w) => w.status === "completed");
   const challenge = computeChallengeState(state.attendance, todayKey, state.profile.challengeStartCredits || 15, state.profile.challengeTargetCredits || 21);
-  const fixedAdh = computeFixedAdherence(state.calendar.days, state.workouts, todayKey);
-  const b = state.profile.baseline;
+  const startWeight = Number(state.profile.baseline.weightKg || 79.1);
 
   const weightEntries = state.measurements.filter((m) => m.weightKg != null);
-  const currentWeight = weightEntries.length ? Number(weightEntries[weightEntries.length - 1].weightKg) : Number(b.weightKg || 79.1);
+  const currentWeight = weightEntries.length ? Number(weightEntries[weightEntries.length - 1].weightKg) : startWeight;
   if (state.quickWeightDraft == null) state.quickWeightDraft = currentWeight;
 
-  const waistEntries = state.measurements.filter((m) => m.waistNavelCm != null);
-  const latestWaist = waistEntries.length ? Number(waistEntries[waistEntries.length - 1].waistNavelCm) : Number(b.waistNavelCm || 98);
+  // Week sprint progress (Goal-Gradient micro-chunk!)
+  const weekDays = dayMeta ? state.calendar.days.filter((d) => d.weekId === dayMeta.weekId) : [];
+  const wkSet = new Set(weekDays.map((d) => d.date));
+  const wkDone = new Set(doneWorkouts.filter((w) => wkSet.has(w.date)).map((w) => w.date)).size;
+  const wkTarget = dayMeta ? (dayMeta.phase === 3 ? (dayMeta.flexWeekTarget || 3) : Math.max(1, weekDays.filter((d) => d.plannedSlot !== "REST" && d.plannedSlot !== "UNASSIGNED").length)) : 3;
+  const wkPct = Math.min(100, Math.round((wkDone / wkTarget) * 100));
 
-  const cyclePct = Math.round(cycle.fraction * 100);
-  const workPct = Math.min(100, Math.round((doneWorkouts.length / 101) * 100));
+  // Monthly goal progress (~16 workouts/month)
+  const curMonth = todayKey.slice(0, 7);
+  const moDone = doneWorkouts.filter((w) => w.date.startsWith(curMonth)).length;
+  const moTarget = 16;
+  const moPct = Math.min(100, Math.round((moDone / moTarget) * 100));
+
+  // Endowed Machines Mastered (13/25 = 52%)
+  const totalMachines = state.equipment.machines.length || 25;
+  const knownMachinesCount = state.equipment.machines.filter((m) => {
+    const meta = state.equipmentMeta[m.id];
+    const fam = meta?.familiarity;
+    if (fam === 3 || fam === 4 || fam === "3" || fam === "4" || fam === true) return true;
+    return ["Used", "Familiar", "Favourite"].includes(m.experienceTag) && fam !== 0;
+  }).length;
+
   const passPct = Math.round((challenge.creditedCount / challenge.targetCredits) * 100);
+  const machPct = Math.round((knownMachinesCount / totalMachines) * 100);
+  const momentumPct = Math.round((passPct + wkPct + machPct) / 3); // Weighted real active momentum (~59%, zero depressing 1%!)
 
-  // Clean chart selection (weight | waist | strength)
-  const metric = state.chartMetric || "weight";
+  const rings = [
+    { r: 72, color: "#38bdf8", pct: challenge.creditedCount / challenge.targetCredits, label: "21-Day Pass", val: `${challenge.creditedCount}/21 (${passPct}%)`, sub: challenge.completed ? "Unlocked ✓" : `${challenge.remaining} more to finish!` },
+    { r: 58, color: "#34d399", pct: wkDone / wkTarget, label: "This Week Sprint", val: `${wkDone}/${wkTarget} (${wkPct}%)`, sub: `${Math.max(0, wkTarget - wkDone)} left this week` },
+    { r: 44, color: "#fbbf24", pct: knownMachinesCount / totalMachines, label: "Machines Known", val: `${knownMachinesCount}/${totalMachines} (${machPct}%)`, sub: "3 new unlocks/mo" },
+    { r: 30, color: "#fb923c", pct: Math.max(0.08, moDone / moTarget), label: "Month Workouts", val: `${moDone}/${moTarget}`, sub: `Day ${cycle.dayNumber} · ${cycle.phaseLabel}` }
+  ];
+  const svgRings = rings.map((rg) => {
+    const c = 2 * Math.PI * rg.r;
+    return `<circle class="ring-track" cx="84" cy="84" r="${rg.r}" stroke="${rg.color}" stroke-width="9"/>
+            <circle class="ring-prog" cx="84" cy="84" r="${rg.r}" stroke="${rg.color}" stroke-width="9" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - Math.max(0.04, rg.pct))).toFixed(2)}"/>`;
+  }).join("");
+
+  const stampGrid = Array.from({ length: 21 }, (_, idx) => {
+    const n = idx + 1;
+    const isDone = n <= challenge.creditedCount;
+    const isNext = n === challenge.creditedCount + 1;
+    return `<div class="pass-stamp ${isDone ? "done" : (isNext ? "next" : "")}">${isDone ? "✓" : n}</div>`;
+  }).join("");
+
+  const recentWorkouts = doneWorkouts.slice().sort((a, z) => (z.completedAt || z.date).localeCompare(a.completedAt || a.date)).slice(0, 10);
   const cutDays = state.chartRange === "4w" ? 28 : (state.chartRange === "12w" ? 84 : 999);
   const inRange = (dk) => cutDays === 999 || ((new Date(todayKey) - new Date(dk)) / 86400000 <= cutDays);
+  const wPts = weightEntries.filter((m) => inRange(m.date)).map((m) => ({ date: m.date, value: Number(m.weightKg) }));
 
-  let chartHtml = "";
-  if (metric === "weight") {
-    const pts = state.measurements.filter((m) => m.weightKg != null && inRange(m.date)).map((m) => ({ date: m.date, value: Number(m.weightKg) }));
-    chartHtml = buildSmoothAreaChart("Body Weight", "kg", pts, b.weightKg, "#fb923c");
-  } else if (metric === "waist") {
-    const pts = state.measurements.filter((m) => m.waistNavelCm != null && inRange(m.date)).map((m) => ({ date: m.date, value: Number(m.waistNavelCm) }));
-    chartHtml = buildSmoothAreaChart("Navel Waist", "cm", pts, b.waistNavelCm, "#fbbf24");
-  } else {
-    const moveSel = state.chartMoveId || "seated_chest_press";
-    const moveObj = state.training.movements[moveSel];
-    const pts = state.sets
-      .filter((s) => s.moveId === moveSel && s.weight != null && inRange(s.date))
-      .sort((a, z) => (a.date || "").localeCompare(z.date || ""))
-      .map((s) => ({ date: s.date, value: Number(s.weight) }));
-    chartHtml = buildSmoothAreaChart(moveObj?.name || "Chest Press", "kg", pts, null, "#38bdf8");
-  }
-
-  const diaryPhotos = state.photos.filter((p) => p.kind === "diary").sort((a, z) => (a.date || "").localeCompare(z.date || ""));
-  const recentWorkouts = doneWorkouts.slice().sort((a, z) => (z.completedAt || z.date).localeCompare(a.completedAt || a.date)).slice(0, 10);
+  const beforeRec = state.photos.find((p) => p.id === "photo_before");
+  const nowRec = state.photos.find((p) => p.id === "photo_now");
+  const beforeUrl = beforeRec ? state.photoUrls.get("photo_before") : "";
+  const nowUrl = nowRec ? state.photoUrls.get("photo_now") : "";
+  const cmpMode = state.compareViewMode || "swipe";
+  const cmpPct = state.comparePct ?? 50;
 
   root.innerHTML = `
-    <!-- Clean Normal Progress Bars -->
+    <!-- Dashboard Overview: Mastery Rings (Endowed Momentum) -->
     <div class="card panel-solid">
-      <div class="kicker orange">Your Progress Bars</div>
-      <div style="display:grid;gap:10px;margin-top:6px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;">
         <div>
-          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:750;">
-            <span>Cycle Elapsed</span><span class="tabular">Day ${cycle.dayNumber} / 181 (${cyclePct}%)</span>
-          </div>
-          <div class="pbar-track"><div class="pbar-fill" style="width:${Math.max(2, cyclePct)}%"></div></div>
+          <div class="kicker orange" style="margin:0 0 2px;">Dashboard &amp; Momentum</div>
+          <h3 style="font-size:18px;">Mastery Rings</h3>
         </div>
-        <div>
-          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:750;">
-            <span>Workouts Completed</span><span class="tabular">${doneWorkouts.length} / 101 (${workPct}%)</span>
-          </div>
-          <div class="pbar-track"><div class="pbar-fill emerald" style="width:${Math.max(2, workPct)}%"></div></div>
+        <span class="tabular" style="font-size:23px;font-weight:850;color:#fde68a;">${momentumPct}%</span>
+      </div>
+      <div class="rings-body">
+        <div class="rings-svg-wrap">
+          <svg viewBox="0 0 168 168" aria-label="Mastery Rings">${svgRings}</svg>
+          <div class="rings-center"><div class="big tabular">${momentumPct}%</div><div class="cap">ACTIVE</div></div>
         </div>
-        <div>
-          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:750;">
-            <span>21-Day Attendance Pass</span><span class="tabular">${challenge.creditedCount} / 21 (${passPct}%)</span>
-          </div>
-          <div class="pbar-track"><div class="pbar-fill sky" style="width:${passPct}%"></div></div>
+        <div class="ring-legend">
+          ${rings.map((rg) => `<div class="legend-item"><span class="legend-dot" style="background:${rg.color}"></span><div style="flex:1;min-width:0;"><div class="legend-top"><span>${rg.label}</span><span class="tabular" style="color:${rg.color}">${rg.val}</span></div><div class="legend-sub">${escapeHtml(rg.sub)}</div></div></div>`).join("")}
         </div>
       </div>
 
-      <div class="stats-row-4" style="margin-top:12px;">
-        <div class="stat-box"><div class="stat-val tabular">${currentWeight} kg</div><div class="stat-lbl">Weight (start ${b.weightKg})</div></div>
-        <div class="stat-box"><div class="stat-val tabular">${latestWaist} cm</div><div class="stat-lbl">Waist (start ${b.waistNavelCm})</div></div>
-        <div class="stat-box"><div class="stat-val tabular">${doneWorkouts.length}</div><div class="stat-lbl">Workouts done</div></div>
-        <div class="stat-box"><div class="stat-val tabular">${fixedAdh.pct == null ? "—" : `${fixedAdh.pct}%`}</div><div class="stat-lbl">Consistency</div></div>
+      <div class="stats-row-3" style="margin-top:12px;">
+        <div class="stat-box"><div class="stat-val tabular">${currentWeight} kg</div><div class="stat-lbl">Current wt</div></div>
+        <div class="stat-box"><div class="stat-val tabular">${doneWorkouts.length}</div><div class="stat-lbl">Sessions</div></div>
+        <div class="stat-box"><div class="stat-val tabular">${knownMachinesCount}/${totalMachines}</div><div class="stat-lbl">Known</div></div>
       </div>
     </div>
 
-    <!-- Tactile 1-Tap Quick Log -->
+    <!-- 21-Day Attendance Pass -->
+    <div class="card panel-solid" style="border-color:rgba(56,189,248,0.40);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div class="kicker sky" style="margin:0;">21-Day Attendance Pass (${passPct}%)</div>
+        <span class="badge sky tabular">${challenge.creditedCount} / 21 Days</span>
+      </div>
+      <div class="pass-stamps">${stampGrid}</div>
+      ${!challenge.completed ? `<button type="button" class="btn btn-sky btn-block btn-sm" id="pg-stamp-today">✓ Stamp Today Present (+1)</button>` : `<div class="small" style="color:var(--meadow-emerald);font-weight:750;">🏆 21-Day Pass Complete (${challenge.totalVisitsConfirmed} visits logged)</div>`}
+    </div>
+
+    <!-- Ultra-Simple 1-Tap Weight Logger -->
     <div class="card panel-solid">
-      <div class="kicker sky">Quick Log · Today (${formatShortDate(todayKey)})</div>
+      <div class="kicker sky">Quick Log Weight · ${formatShortDate(todayKey)}</div>
       <div class="ql-stepper-row">
         <div class="ql-weight-pill">
           <button type="button" id="ql-w-m5">-0.5</button>
@@ -157,58 +186,74 @@ export function renderProgressTab(root, state, ctx) {
           <button type="button" id="ql-w-p5">+0.5</button>
         </div>
       </div>
-      <div class="btn-row">
-        <button type="button" class="btn btn-primary" id="ql-save-weight">✓ Log Weight Today</button>
-        <button type="button" class="btn btn-sm" id="ql-open-full">Measurements / Tape</button>
-      </div>
-
-      <details style="margin-top:10px;">
-        <summary class="small" style="cursor:pointer;color:var(--sandstone);font-weight:750;">Progress Photos (${diaryPhotos.length}) &amp; Quick Body Fat Check ▾</summary>
-        <div style="padding-top:10px;display:grid;gap:8px;">
-          <div class="btn-row">
-            <button type="button" class="btn btn-sky btn-sm" id="pd-upload-btn">+ Add Progress Photo</button>
-            <button type="button" class="btn btn-sm" id="ql-open-bf">Navy Body-Fat Estimator</button>
-          </div>
-          ${diaryPhotos.length >= 2 ? `
-            <div class="field-grid-2">
-              <select id="cmp-a" class="input">${diaryPhotos.map((p, i) => `<option value="${i}" ${(state.compareIdxA ?? 0) === i ? "selected" : ""}>Before: ${formatShortDate(p.date)}</option>`).join("")}</select>
-              <select id="cmp-b" class="input">${diaryPhotos.map((p, i) => `<option value="${i}" ${(state.compareIdxB ?? diaryPhotos.length - 1) === i ? "selected" : ""}>After: ${formatShortDate(p.date)}</option>`).join("")}</select>
-            </div>
-            <div class="compare-stage" style="position:relative;aspect-ratio:3/4;max-width:340px;margin:6px auto;border-radius:16px;overflow:hidden;">
-              <img src="${state.photoUrls.get(diaryPhotos[state.compareIdxA ?? 0].id) || ""}" alt="Before" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;"/>
-              <div id="cmp-after-wrap" style="position:absolute;inset:0;overflow:hidden;clip-path:inset(0 ${100 - (state.comparePct ?? 50)}% 0 0);">
-                <img src="${state.photoUrls.get(diaryPhotos[state.compareIdxB ?? diaryPhotos.length - 1].id) || ""}" alt="After" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;"/>
-              </div>
-            </div>
-            <input id="cmp-range" type="range" min="0" max="100" value="${state.comparePct ?? 50}" style="width:100%;accent-color:var(--accent-bright);" />
-          ` : `<p class="small">Save ${Math.max(0, 2 - diaryPhotos.length)} dated photo(s) on this device to compare side-by-side.</p>`}
-        </div>
-      </details>
+      <button type="button" class="btn btn-primary btn-block" id="ql-save-weight">✓ Log Weight Today</button>
     </div>
 
-    <!-- Normal Clean Trend View -->
+    <!-- Apple Direct-Manipulation Optional Start vs Present Photo Compare -->
     <div class="card panel-solid">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-        <div class="kicker orange" style="margin:0;">Trends</div>
-        <div class="chip-row" style="margin:0;">
-          <button type="button" class="chip ${metric === "weight" ? "is-active" : ""}" data-cm="weight">Weight</button>
-          <button type="button" class="chip ${metric === "waist" ? "is-active" : ""}" data-cm="waist">Waist</button>
-          <button type="button" class="chip ${metric === "strength" ? "is-active" : ""}" data-cm="strength">Strength</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div>
+          <div class="kicker orange" style="margin:0;">Start vs Present (Optional)</div>
+          <div class="small">Saved privately on this phone only.</div>
         </div>
+        ${beforeUrl && nowUrl ? `
+          <div class="chip-row" style="margin:0;">
+            <button type="button" class="chip ${cmpMode === "swipe" ? "is-active" : ""}" data-cmp-mode="swipe">Swipe</button>
+            <button type="button" class="chip ${cmpMode === "dual" ? "is-active" : ""}" data-cmp-mode="dual">Side by Side</button>
+          </div>
+        ` : ""}
       </div>
-      <div class="chip-row">
-        <button type="button" class="chip ${state.chartRange === "4w" ? "is-active" : ""}" data-cr="4w">4 Weeks</button>
-        <button type="button" class="chip ${state.chartRange === "12w" ? "is-active" : ""}" data-cr="12w">12 Weeks</button>
-        <button type="button" class="chip ${state.chartRange === "full" ? "is-active" : ""}" data-cr="full">All 6M</button>
+
+      <div class="compare-slot-grid">
+        <button type="button" class="compare-slot-btn" id="cmp-pick-before">
+          <div class="compare-thumb">${beforeUrl ? `<img src="${beforeUrl}" alt="Start"/>` : "📷"}</div>
+          <div style="min-width:0;">
+            <div style="font-size:13px;font-weight:800;">Start Photo</div>
+            <div class="small">${beforeRec ? `${formatShortDate(beforeRec.date)} · Change` : "Optional Day 1"}</div>
+          </div>
+        </button>
+        <button type="button" class="compare-slot-btn" id="cmp-pick-now">
+          <div class="compare-thumb">${nowUrl ? `<img src="${nowUrl}" alt="Now"/>` : "✨"}</div>
+          <div style="min-width:0;">
+            <div style="font-size:13px;font-weight:800;">Present Photo</div>
+            <div class="small">${nowRec ? `${formatShortDate(nowRec.date)} · Update` : "Add photo"}</div>
+          </div>
+        </button>
       </div>
-      ${metric === "strength" ? `
-        <select id="chart-move-sel" class="input" style="margin-bottom:4px;">
-          ${Object.values(state.training.movements).filter((m) => !m.unloadedDefault).map((m) => `<option value="${m.id}" ${(state.chartMoveId || "seated_chest_press") === m.id ? "selected" : ""}>${escapeHtml(m.name)}</option>`).join("")}
-        </select>` : ""}
-      ${chartHtml}
+
+      ${beforeUrl && nowUrl ? (cmpMode === "swipe" ? `
+        <div class="compare-stage" id="cmp-stage" style="--cmp-pct:${cmpPct}%;">
+          <img src="${nowUrl}" alt="Present progress photo" />
+          <div class="compare-after-wrap"><img src="${beforeUrl}" alt="Starting photo" /></div>
+          <span class="compare-pill left">Start · ${formatShortDate(beforeRec.date)}</span>
+          <span class="compare-pill right">Now · ${formatShortDate(nowRec.date)}</span>
+          <div class="compare-handle-hit" id="cmp-handle" role="slider" aria-label="Drag to compare start and present photo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(cmpPct)}">
+            <div class="compare-line"></div>
+            <div class="compare-knob">↔</div>
+          </div>
+        </div>
+      ` : `
+        <div class="compare-dual">
+          <div class="compare-dual-item"><img src="${beforeUrl}" alt="Start photo" /><span class="compare-pill left">Start · ${formatShortDate(beforeRec.date)}</span></div>
+          <div class="compare-dual-item"><img src="${nowUrl}" alt="Present photo" /><span class="compare-pill right">Now · ${formatShortDate(nowRec.date)}</span></div>
+        </div>
+      `) : ""}
     </div>
 
-    <!-- Clean Recent History -->
+    <!-- Clean Smooth Weight Trend -->
+    <div class="card panel-solid">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+        <div class="kicker orange" style="margin:0;">Weight History</div>
+        <div class="chip-row" style="margin:0;">
+          <button type="button" class="chip ${state.chartRange === "4w" ? "is-active" : ""}" data-cr="4w">4W</button>
+          <button type="button" class="chip ${state.chartRange === "12w" ? "is-active" : ""}" data-cr="12w">12W</button>
+          <button type="button" class="chip ${state.chartRange === "full" ? "is-active" : ""}" data-cr="full">All</button>
+        </div>
+      </div>
+      ${buildWeightTrendSvg(wPts, startWeight)}
+    </div>
+
+    <!-- Recent Workouts -->
     <div class="card panel-solid">
       <div class="kicker gold">Recent Workouts (${doneWorkouts.length})</div>
       <div style="display:grid;gap:8px;margin-top:8px;">
@@ -218,11 +263,11 @@ export function renderProgressTab(root, state, ctx) {
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:rgba(14,9,12,0.52);border:1px solid rgba(255,240,224,0.12);">
               <div style="min-width:0;">
                 <div style="font-size:14px;font-weight:760;">${formatShortDate(w.date)} · ${escapeHtml(title)}</div>
-                <div class="small">${w.completedSets ? `${w.completedSets} exercise logs` : "Completed"}</div>
+                <div class="small">${w.completedSets ? `${w.completedSets} exercises logged` : "Done"}</div>
               </div>
               <button type="button" class="pill-btn" data-open-wrk="${w.id}">View</button>
             </div>`;
-        }).join("") : `<p class="small">Complete your first sequence in Train to see history here.</p>`}
+        }).join("") : `<p class="small">Check off today's sequence in Train to record your first workout.</p>`}
       </div>
     </div>
   `;
@@ -250,41 +295,39 @@ export function renderProgressTab(root, state, ctx) {
     renderProgressTab(root, state, ctx);
   };
 
-  root.querySelector("#ql-open-full").onclick = () => ctx.openCheckInModal(todayKey, true);
-  root.querySelector("#ql-open-bf").onclick = () => ctx.openNavyCalcModal();
-  root.querySelector("#pd-upload-btn").onclick = () => ctx.triggerLocalPhotoUpload(`diary_${Date.now()}`, "diary");
-  root.querySelectorAll("[data-cm]").forEach((btn) => { btn.onclick = () => { state.chartMetric = btn.dataset.cm; renderProgressTab(root, state, ctx); }; });
-  root.querySelectorAll("[data-cr]").forEach((btn) => { btn.onclick = () => { state.chartRange = btn.dataset.cr; renderProgressTab(root, state, ctx); }; });
-  root.querySelector("#chart-move-sel")?.addEventListener("change", (e) => { state.chartMoveId = e.target.value; renderProgressTab(root, state, ctx); });
-  root.querySelectorAll("[data-open-wrk]").forEach((btn) => { btn.onclick = () => ctx.openWorkoutDetailModal(btn.dataset.openWrk); });
+  root.querySelector("#pg-stamp-today")?.addEventListener("click", () => ctx.stampTodayAttendance(() => renderProgressTab(root, state, ctx)));
+  root.querySelector("#cmp-pick-before").onclick = () => ctx.triggerTransformPhotoUpload("photo_before");
+  root.querySelector("#cmp-pick-now").onclick = () => ctx.triggerTransformPhotoUpload("photo_now");
+  root.querySelectorAll("[data-cmp-mode]").forEach((b) => { b.onclick = () => { state.compareViewMode = b.dataset.cmpMode; renderProgressTab(root, state, ctx); }; });
 
-  const cmpR = root.querySelector("#cmp-range");
-  if (cmpR) {
-    cmpR.oninput = (e) => {
-      state.comparePct = Number(e.target.value);
-      root.querySelector("#cmp-after-wrap").style.clipPath = `inset(0 ${100 - state.comparePct}% 0 0)`;
+  const stage = root.querySelector("#cmp-stage");
+  if (stage) {
+    let dragging = false, wasMid = Math.abs((state.comparePct ?? 50) - 50) < 2;
+    const applyClientX = (clientX) => {
+      const rect = stage.getBoundingClientRect();
+      let pct = Math.max(0, Math.min(100, ((clientX - rect.left) / Math.max(1, rect.width)) * 100));
+      state.comparePct = pct;
+      stage.style.setProperty("--cmp-pct", `${pct.toFixed(2)}%`);
+      const isMid = Math.abs(pct - 50) < 1.4;
+      if (isMid && !wasMid && navigator.vibrate) try { navigator.vibrate(5); } catch {}
+      wasMid = isMid;
     };
-    root.querySelector("#cmp-a").onchange = (e) => { state.compareIdxA = Number(e.target.value); renderProgressTab(root, state, ctx); };
-    root.querySelector("#cmp-b").onchange = (e) => { state.compareIdxB = Number(e.target.value); renderProgressTab(root, state, ctx); };
+    stage.addEventListener("pointerdown", (e) => {
+      dragging = true; stage.classList.add("is-dragging");
+      try { stage.setPointerCapture?.(e.pointerId); } catch {}
+      applyClientX(e.clientX);
+    });
+    stage.addEventListener("pointermove", (e) => { if (dragging) applyClientX(e.clientX); });
+    const stopDrag = () => {
+      if (!dragging) return;
+      dragging = false; stage.classList.remove("is-dragging");
+      if ((state.comparePct ?? 50) <= 4) { state.comparePct = 0; stage.style.setProperty("--cmp-pct", "0%"); }
+      else if ((state.comparePct ?? 50) >= 96) { state.comparePct = 100; stage.style.setProperty("--cmp-pct", "100%"); }
+    };
+    stage.addEventListener("pointerup", stopDrag);
+    stage.addEventListener("pointercancel", stopDrag);
   }
-}
 
-export function openNavyCalcModalInline(openModal, closeModal, profileBaseline) {
-  openModal(`
-    <div class="modal-head"><h3>Body-Fat Tape Calculator</h3><button type="button" class="icon-btn" id="m-close">×</button></div>
-    <p class="small">Enter relaxed cm values for a quick tape estimate.</p>
-    <div class="field-grid-2">
-      <div><label class="field-label" for="tc-h">Height (cm)</label><input id="tc-h" class="input" type="number" step="0.1" value="${profileBaseline.heightCm || 170}"/></div>
-      <div><label class="field-label" for="tc-a">Navel waist (cm)</label><input id="tc-a" class="input" type="number" step="0.1" value="${profileBaseline.waistNavelCm || 98}"/></div>
-    </div>
-    <label class="field-label" for="tc-n">Neck below larynx (cm)</label><input id="tc-n" class="input" type="number" step="0.1" placeholder="38"/>
-    <button type="button" class="btn btn-primary btn-block" style="margin-top:12px;" id="tc-run">Calculate</button>
-    <div id="tc-out" style="margin-top:10px;font-weight:800;color:var(--marigold);"></div>
-  `, (sh) => {
-    sh.querySelector("#m-close").onclick = closeModal;
-    sh.querySelector("#tc-run").onclick = () => {
-      const res = calculateNavyBodyFat({ heightCm: sh.querySelector("#tc-h").value, navelCm: sh.querySelector("#tc-a").value, neckCm: sh.querySelector("#tc-n").value });
-      sh.querySelector("#tc-out").textContent = res.value != null ? `Estimated body fat: ${res.value}%` : res.error;
-    };
-  });
+  root.querySelectorAll("[data-cr]").forEach((btn) => { btn.onclick = () => { state.chartRange = btn.dataset.cr; renderProgressTab(root, state, ctx); }; });
+  root.querySelectorAll("[data-open-wrk]").forEach((btn) => { btn.onclick = () => ctx.openWorkoutDetailModal(btn.dataset.openWrk); });
 }

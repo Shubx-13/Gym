@@ -1,13 +1,13 @@
 {
   "name": "GYM · 1 Jan – 30 Jun 2027",
   "short_name": "GYM 2027",
-  "description": "Personal mobile-first gym log, safety-first training clock, equipment diary, and IIM Indore Why board.",
+  "description": "Personal POCO F6 gym companion: today's workout sequence, 4K machine guide, 21-day attendance pass & simple weight tracking.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0b0e11",
-  "theme_color": "#0f1014",
+  "background_color": "#130d10",
+  "theme_color": "#130d10",
   "icons": [
     {
       "src": "assets/icons/icon-192.png",

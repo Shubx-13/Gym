@@ -111,7 +111,7 @@
       assert("Timer: pause does not expand deadline & treadmill caps at 900s",
         tm.visitRemainingSec === 2000 && tm.activeElapsedSec === 100 && tm.treadmillUsedSec <= TREADMILL_MAX_SEC && tm.restRemainingSec === 0);
       const subDup = getSafeBusySubstitute("seated_leg_curl", trn, ["seated_leg_curl", "floor_glute_bridge"]);
-      assert("Busy swap avoids duplicate exercise", subDup.moveId === "easy_flat_walk", subDup.moveId);
+      assert("Busy swap avoids duplicate exercise", subDup.moveId === "bike_rower_combo", subDup.moveId);
 
       // 6. Safety & Progression
       assert("Safety: missing info never clear", evaluateSafetyCheck({}).clear === false);
@@ -155,6 +155,25 @@
         loadMap.Chest.sets === 1 && loadMap.Arms.sets === 0.5 &&
         loadMap.Shoulders.caution.includes("right shoulder") &&
         badges.find((b) => b.id === "day1").earned && badges.find((b) => b.id === "exam").earned && !badges.find((b) => b.id === "chal21").earned);
+
+      // 11. 25-Machine Personal Training Chart & 4K Asset Integrity
+      const unlocks = Object.values(trn.monthlyUnlocks || {}).flat();
+      const allChartMachines = new Set([
+        ...Object.values(trn.templates).flatMap((t) => (t.slots || []).map((id) => trn.movements[id]?.machineId)),
+        ...unlocks.map((u) => u.machineId),
+        "M01" // Adjustable Bench support station across free weights / curls
+      ].filter(Boolean));
+      const allEquipment4k = eq.machines.every((m) => m.thumb === m.full && !m.thumb.includes("-thumb") && m.thumb.endsWith(".jpg"));
+      const noWalkFillers = Object.values(trn.templates).every((t) => !(t.slots || []).some((id) => /walk|sit_to_stand|wall_push_up/.test(id)));
+      const perCodeDraftSample = { date: "2027-01-02", draftsByCode: { A: { doneKeys: ["A_0_chest_press"] }, B: { doneKeys: [] } } };
+      assert("Personal Training Chart: 2-muscle split, 12 unlocks (3/mo), all 25 machines, 4K images, zero filler walks",
+        unlocks.length === 12 &&
+        ["2027-01","2027-02","2027-03","2027-04"].every((k) => (trn.monthlyUnlocks[k] || []).length === 3) &&
+        unlocks.every((u) => Boolean(trn.movements[u.familiarMoveId])) &&
+        allChartMachines.size === 25 &&
+        allEquipment4k &&
+        noWalkFillers &&
+        perCodeDraftSample.draftsByCode.A.doneKeys.length === 1);
 
       const passed = results.filter((r) => r.ok).length;
       const failed = results.filter((r) => !r.ok).length;

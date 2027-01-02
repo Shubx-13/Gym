@@ -1,9 +1,9 @@
 /* ==========================================================================
-   GYM 2027 — Offline Service Worker (v4)
+   GYM 2027 — Offline Service Worker (v7 · True 4K Cache Bust)
    ========================================================================== */
 
-const SHELL_CACHE = "gym2027-shell-v4";
-const MEDIA_CACHE = "gym2027-media-v4";
+const SHELL_CACHE = "gym2027-shell-v7";
+const MEDIA_CACHE = "gym2027-media-v7";
 const VALID = new Set([SHELL_CACHE, MEDIA_CACHE]);
 
 const SHELL_RE = /\.(html|css|js|json|webmanifest)$/i;
@@ -52,7 +52,7 @@ self.addEventListener("fetch", (event) => {
   if (MEDIA_RE.test(url.pathname)) {
     event.respondWith((async () => {
       const cache = await caches.open(MEDIA_CACHE);
-      const cached = await cache.match(url.origin + url.pathname) || await cache.match(req, { ignoreSearch: true });
+      const cached = await cache.match(req);
       if (cached) {
         if (req.headers.has("range")) {
           try { return await makeRangeResponse(req, cached.clone(), url.pathname); } catch { return fetch(req); }
@@ -62,10 +62,11 @@ self.addEventListener("fetch", (event) => {
       if (req.headers.has("range")) return fetch(req);
       try {
         const res = await fetch(req);
-        if (res.ok && res.status === 200) cache.put(url.origin + url.pathname, res.clone()).catch(() => {});
+        if (res.ok && res.status === 200) cache.put(req, res.clone()).catch(() => {});
         return res;
       } catch {
-        return new Response("", { status: 503 });
+        const fallback = await cache.match(req, { ignoreSearch: true });
+        return fallback || new Response("", { status: 503 });
       }
     })());
     return;

@@ -1,38 +1,60 @@
 /* ==========================================================================
-   GYM 2027 — Fun, Focused, Mobile-First Game-HUD Controller (POCO F6 First)
-   - Zero Why tab, crisp static IIM Indore + Kabir wallpaper
-   - Dynamic scroll-reactive Liquid Glass + inline Look & Backup section
-   - Hero / Primary / Secondary Plan calendar
-   - Zero-timer plain-English Train sequence with POCO F6 fitted machine photos
-   - Verbatim Resume sliding dock physics & heart burst
+   GYM 2027 — Apple-Minded Gym System (Train First -> Progress -> Machines -> Plan -> Settings)
+   - Default Screen = Today's 2-Muscle Gym Workout (no 1% demotivator, no fake flat walks!)
+   - All 25 Drive 4K (3072x4096) images + 1220x2712 portrait PNG cached upfront
+   - 2x2 / 4x1 visible workout split switcher (zero horizontal scroll reset bug!)
+   - Full-bleed native 3:4 4K Machine gallery with 4 clean categories
    ========================================================================== */
 
 import {
-  CYCLE_START, CYCLE_END,
-  escapeHtml, getIstParts, addDaysToKey, formatShortDate, formatLongDate,
-  getCycleStatus, computeChallengeState, getNextStrengthLetter,
-  checkSchedulingConflicts, getSafeBusySubstitute, getMoveMuscleGroup
+  escapeHtml, getIstParts, formatShortDate, formatLongDate,
+  getCycleStatus, getNextStrengthLetter, checkSchedulingConflicts,
+  getSafeBusySubstitute, getMoveMuscleGroup
 } from "./core.js";
 import {
   openDb, dbGet, dbGetAll, dbPut, dbDelete,
-  isPasscodeUnlocked, setPasscodeUnlocked, getStorageStatus,
+  isPasscodeUnlocked, setPasscodeUnlocked,
   exportFullBackup, validateBackupObject, importBackupObject,
   deleteAllData, buildCsv, downloadTextFile
 } from "./storage.js";
 import { getMovementDiagramSvg } from "./diagrams.js";
 import { initLiveWallpaper } from "./wallpaper.js";
-import { renderProgressTab, openNavyCalcModalInline } from "./progress.js";
+import { renderProgressTab } from "./progress.js";
 
 const PASSCODE = "13713";
-const OFFLINE_CACHE_FLAG = "gym2027_offline_ready_v4";
+const MEDIA_VER = "4k7";
+const OFFLINE_CACHE_FLAG = "gym2027_offline_ready_v7";
 const EXAM_TARGET_MS = Date.parse("2027-04-12T09:00:00+05:30");
 
 const QUOTES = [
   { text: "Consistency is not a streak. It is the decision to return.", author: "Shubham" },
-  { text: "Finish every set with two clean reps left in reserve.", author: "Rule" },
+  { text: "Train two muscle groups well each session; recover cleanly between.", author: "Hypertrophy Rule" },
   { text: "Never mind failures; they are quite natural, they are the beauty of life.", author: "Swami Vivekananda" },
   { text: "सूरा सोई सराहिये, लड़े मुक्ति के हेत। पुर्जा पुर्जा कट पड़े, तो भी ना छाड़े खेत।।", author: "कबीर साहब" },
-  { text: "Discipline beats motivation on the tired days.", author: "Daily Mindset" }
+  { text: "Know your split by heart so your phone stays in your pocket.", author: "Independence Goal" }
+];
+
+const HYPE_QUOTES = [
+  "Bhai aaj PR pakka! 🔥",
+  "12 April IIM Indore awaits — earn today's rep! 🎓",
+  "Push smoothly, zero ego weight, full control 💪",
+  "Kabir mode ON: पुर्जा पुर्जा कट पड़े! ⚔️",
+  "One clean session closer to peak discipline ✨"
+];
+
+const FINISHER_MSGS = [
+  "5/5 crushed! Shower, protein, back to IPMAT 📚💪",
+  "Session logged cleanly — your future IIM Indore self just fist-bumped you 👊",
+  "All exercises complete! Consistency streak leveling up 🔥",
+  "Built different today — smooth work across both muscle groups ✓"
+];
+
+const DAILY_DARES = [
+  "Pause 1 full second at the squeeze on every final rep today.",
+  "Keep your phone in your pocket between sets — breathe & focus.",
+  "Lower every weight slowly for a calm 2-second eccentric today.",
+  "Drink 500 ml extra water within 30 mins of finishing today.",
+  "Smile right after completing your hardest set — train your nervous system 🙂"
 ];
 
 const DEFAULT_SETTINGS = {
@@ -43,8 +65,7 @@ const DEFAULT_SETTINGS = {
   glassBlur: 14,
   favAlpha: 0.34,
   favBlur: 14,
-  discretionMode: false,
-  showBodyOnHome: false,
+  soundEffects: true,
   lastBackupAt: null,
   quoteIdx: 0
 };
@@ -54,14 +75,15 @@ const state = {
   settings: { ...DEFAULT_SETTINGS },
   attendance: [], workouts: [], sets: [], planOverrides: {}, equipmentMeta: {},
   measurements: [], notes: [], photos: [],
-  activeTab: "home",
+  activeTab: "train",
   planMonth: "2027-01",
-  chartMetric: "weight", chartRange: "full", chartMoveId: "seated_chest_press",
-  quickWeightDraft: null, compareIdxA: 0, compareIdxB: null, comparePct: 50,
+  chartRange: "full",
+  quickWeightDraft: null, comparePct: 50, compareViewMode: "swipe",
   machineSearch: "", machineCategory: "All",
   selectedTrainCode: null,
-  seqState: null, // Active day exercise sequence completion state (no timers!)
-  lastUndo: null,
+  cheatSheetMode: false,
+  beastMode: false,
+  seqState: null,
   photoUrls: new Map(),
   timerInterval: 0
 };
@@ -92,8 +114,7 @@ function getAutoTimeOfDay(nowMs = Date.now()) { return getIstParts(nowMs).hour >
 function showToast(msg) {
   const t = $("#toast");
   if (!t) return;
-  t.textContent = msg;
-  t.classList.add("show");
+  t.textContent = msg; t.classList.add("show");
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => t.classList.remove("show"), 2500);
 }
@@ -103,19 +124,15 @@ async function safeDbPut(store, rec) {
   catch (err) { console.error(err); showToast(`Save error: ${err.message || "storage full"}`); return false; }
 }
 
-/* ==================== Dynamic Scroll Glass Glint ==================== */
 function initDynamicScrollGlass() {
   let raf = 0;
   const update = () => {
     raf = 0;
     const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     const pct = Math.min(1, Math.max(0, window.scrollY / maxY));
-    const glint = 14 + pct * 48;
-    document.documentElement.style.setProperty("--glint-pos", `${glint.toFixed(1)}%`);
+    document.documentElement.style.setProperty("--glint-pos", `${(14 + pct * 48).toFixed(1)}%`);
   };
-  window.addEventListener("scroll", () => {
-    if (!raf) raf = requestAnimationFrame(update);
-  }, { passive: true });
+  window.addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(update); }, { passive: true });
 }
 
 /* ==================== Data Loading & Day 1 Seed ==================== */
@@ -135,7 +152,7 @@ async function loadUserRecords() {
     dbGet("profile", "main_profile"), dbGet("settings", "app_settings"),
     dbGetAll("attendance"), dbGetAll("workouts"), dbGetAll("sets"),
     dbGetAll("planOverrides"), dbGetAll("equipmentMeta"), dbGetAll("measurements"),
-    dbGetAll("notes"), dbGetAll("photos"), dbGet("checkpoint", "seq_draft_v1")
+    dbGetAll("notes"), dbGetAll("photos"), dbGet("checkpoint", "seq_draft_v2")
   ]);
   if (prof) state.profile = prof;
   else { state.profile = { id: "main_profile", ...structuredClone(state.profileSeed) }; await safeDbPut("profile", state.profile); }
@@ -143,17 +160,14 @@ async function loadUserRecords() {
   state.attendance = att || [];
   state.workouts = wrk || [];
 
-  // Pre-seed 1 Jan 2027 (Day 1) as already completed + 16/21 gym credit once
   const day1Seeded = await dbGet("settings", "day1_seeded_v1");
   if (!day1Seeded && state.workouts.length === 0 && state.attendance.length === 0) {
     const day1Workout = {
       id: "wrk_2027_01_01_seed", date: "2027-01-01", sessionCode: "R", durationMode: "regular",
-      status: "completed", timeOfDay: "evening", completedSets: 4, elapsedSec: 2700, activeSec: 2400,
+      status: "completed", timeOfDay: "evening", completedSets: 4,
       note: "Day 1 completed (1 Jan 2027)", completedAt: "2027-01-01T18:00:00+05:30"
     };
-    const day1Attendance = {
-      date: "2027-01-01", gymConfirmed: true, note: "Day 16/21 confirmed (1 Jan 2027)"
-    };
+    const day1Attendance = { date: "2027-01-01", gymConfirmed: true, note: "Day 16/21 confirmed (1 Jan 2027)" };
     await safeDbPut("workouts", day1Workout);
     await safeDbPut("attendance", day1Attendance);
     await safeDbPut("settings", { id: "day1_seeded_v1", done: true });
@@ -181,32 +195,44 @@ function getEffectiveSlot(dateKey) { return state.planOverrides[dateKey]?.slot |
 function getSessionTitle(code) { return state.training.templates[code]?.title || (code === "REST" ? "Rest Day" : code); }
 
 function getMachineObj(id) { return state.equipment.machines.find((x) => x.id === id) || null; }
-function getMachinePhotoSrc(machineId, full = false) {
+function withMediaVer(path) {
+  if (!path || path.startsWith("blob:") || path.startsWith("data:")) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}v=${MEDIA_VER}`;
+}
+function getMachinePhotoSrc(machineId) {
   const m = getMachineObj(machineId);
   if (!m) return "";
-  const repUrl = state.photoUrls.get(`machine_${machineId}`);
-  if (repUrl) return repUrl;
-  return full ? m.full : m.thumb;
+  return state.photoUrls.get(`machine_${machineId}`) || withMediaVer(m.full);
 }
-function getMachineMeta(id) {
-  return { id, familiarity: 0, settings: "", userNotes: "", m15Status: "not_started", ...(state.equipmentMeta[id] || {}) };
+function getMachineMeta(id) { return { id, familiarity: 0, settings: "", ...(state.equipmentMeta[id] || {}) }; }
+function isMachineMastered(machineId) {
+  if (!machineId) return true;
+  const meta = state.equipmentMeta[machineId];
+  const fam = meta?.familiarity;
+  if (fam === 3 || fam === 4 || fam === "3" || fam === "4") return true;
+  const m = getMachineObj(machineId);
+  return Boolean(m && ["Used", "Familiar", "Favourite"].includes(m.experienceTag) && fam !== 0);
 }
-function getLastSetForMove(moveId) {
-  return state.sets.filter((s) => s.moveId === moveId).sort((a, b) => (b.loggedAt || "").localeCompare(a.loggedAt || ""))[0] || null;
+function getLastSetForMove(moveId, excludeWorkoutId = "") {
+  return state.sets.filter((s) => s.moveId === moveId && s.workoutId !== excludeWorkoutId).sort((a, b) => (b.loggedAt || "").localeCompare(a.loggedAt || ""))[0] || null;
+}
+function getBestSetForMove(moveId, excludeWorkoutId = "") {
+  const list = state.sets.filter((s) => s.moveId === moveId && s.workoutId !== excludeWorkoutId);
+  if (!list.length) return null;
+  return list.sort((a, b) => (Number(b.weight || 0) - Number(a.weight || 0)) || (Number(b.reps || 0) - Number(a.reps || 0)))[0];
+}
+function predecodeImages(container) {
+  if (!container) return;
+  container.querySelectorAll("img").forEach((img) => {
+    if (img.decode) img.decode().catch(() => {});
+  });
 }
 
-function getPredeterminedDaySession(todayKey) {
-  const completedToday = state.workouts.find((w) => w.date === todayKey && w.status === "completed");
+function getTodayWorkoutCode(todayKey) {
   const todaySlot = getEffectiveSlot(todayKey);
-  const nextLetter = getNextStrengthLetter(state.workouts);
-  if (completedToday) {
-    const tomorrowKey = addDaysToKey(todayKey, 1);
-    const tomorrowSlot = getEffectiveSlot(tomorrowKey);
-    const code = ["R", "L1", "L2", "A", "B", "C"].includes(tomorrowSlot) ? tomorrowSlot : nextLetter;
-    return { todayDone: true, completedToday, targetDate: tomorrowKey, isRest: tomorrowSlot === "REST", sessionCode: code, label: `Next Up Tomorrow (${formatShortDate(tomorrowKey)})` };
-  }
-  const code = ["R", "L1", "L2", "A", "B", "C"].includes(todaySlot) ? todaySlot : nextLetter;
-  return { todayDone: false, completedToday: null, targetDate: todayKey, isRest: todaySlot === "REST", sessionCode: code, label: todaySlot === "REST" ? "Today · Rest Day" : "Today's Workout" };
+  if (["A", "B", "C", "R"].includes(todaySlot)) return todaySlot;
+  if (todaySlot === "L1" || todaySlot === "L2") return "C"; // Uses real Legs & Core machines!
+  return getNextStrengthLetter(state.workouts);
 }
 
 /* ==================== Glass Mode Engine ==================== */
@@ -243,21 +269,20 @@ function cycleGlassMode() {
   if (next === "clear") { state.settings.glassAlpha = 0.24; state.settings.glassBlur = 8; }
   if (next === "frosted") { state.settings.glassAlpha = 0.36; state.settings.glassBlur = 14; }
   if (next === "fav") { state.settings.glassAlpha = state.settings.favAlpha ?? 0.34; state.settings.favBlur = state.settings.favBlur ?? 14; }
-  applyGlassVars();
-  safeDbPut("settings", state.settings);
+  applyGlassVars(); safeDbPut("settings", state.settings);
   showToast(`Glass: ${next === "fav" ? "★ My Fav" : next}`);
 }
 
-/* ==================== One-Time Unlock (13713) & Fast Offline Sync ==================== */
+/* ==================== One-Time Unlock (13713) & 4K Asset Preloader ==================== */
 function getPrecacheList() {
   const files = [
     "./", "index.html", "manifest.webmanifest",
-    "css/tokens.css", "css/app.css",
-    "js/core.js", "js/storage.js", "js/diagrams.js", "js/wallpaper.js", "js/progress.js", "js/app.js",
+    withMediaVer("css/tokens.css"), withMediaVer("css/app.css"),
+    "js/core.js", "js/storage.js", "js/diagrams.js", "js/wallpaper.js", "js/progress.js", withMediaVer("js/app.js"),
     "data/calendar.json", "data/training.json", "data/equipment.json", "data/profile.seed.json",
-    "assets/iim-indore-portrait.jpg", "assets/icons/favicon.png", "assets/icons/icon-192.png", "assets/icons/icon-512.png"
+    withMediaVer("assets/iim-indore-portrait.png"), "assets/icons/favicon.png", "assets/icons/icon-192.png", "assets/icons/icon-512.png"
   ];
-  for (let i = 1; i <= 25; i++) files.push(`assets/gym/M${String(i).padStart(2, "0")}-thumb.jpg`);
+  for (let i = 1; i <= 25; i++) files.push(withMediaVer(`assets/gym/M${String(i).padStart(2, "0")}.jpg`));
   return files;
 }
 
@@ -275,8 +300,10 @@ async function runOfflinePreloader(onDone, force = false) {
   const files = getPrecacheList();
   if (!force && localStorage.getItem(OFFLINE_CACHE_FLAG) === "1") { finishLoader(onDone); return; }
 
-  const shellCache = await caches.open("gym2027-shell-v4").catch(() => null);
-  const mediaCache = await caches.open("gym2027-media-v4").catch(() => null);
+  const oldKeys = await caches.keys().catch(() => []);
+  await Promise.all(oldKeys.filter((k) => k.startsWith("gym2027-") && !k.endsWith("-v7")).map((k) => caches.delete(k)));
+  const shellCache = await caches.open("gym2027-shell-v7").catch(() => null);
+  const mediaCache = await caches.open("gym2027-media-v7").catch(() => null);
   let done = 0, bytes = 0, failed = [];
   const t0 = performance.now();
 
@@ -287,22 +314,21 @@ async function runOfflinePreloader(onDone, force = false) {
     const elapsed = Math.max(0.1, (performance.now() - t0) / 1000);
     const rate = bytes / elapsed;
     speedEl.textContent = rate > 0 ? `${(rate / 1048576).toFixed(2)} MB/s` : "—";
-    etaEl.textContent = done >= files.length ? "Ready!" : `~${Math.max(1, Math.ceil((elapsed / Math.max(1, done)) * (files.length - done)))}s`;
-    stageEl.textContent = label;
+    etaEl.textContent = done >= files.length ? "4K Ready!" : `~${Math.max(1, Math.ceil((elapsed / Math.max(1, done)) * (files.length - done)))}s`;
+    stageEl.textContent = label.split("?")[0];
   };
 
   const downloadList = async (list) => {
-    failed = [];
-    const queue = list.slice();
+    failed = []; const queue = list.slice();
     await Promise.all(Array.from({ length: 4 }, async () => {
       while (queue.length) {
         const path = queue.shift();
         try {
-          const res = await fetch(path, { cache: "no-cache" });
+          const res = await fetch(path, { cache: "reload" });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const clone = res.clone();
           bytes += (await res.arrayBuffer()).byteLength;
-          const cache = /\.(jpe?g|webp|png|ico)$/i.test(path) ? mediaCache : shellCache;
+          const cache = /\.(jpe?g|webp|png|ico)(\?|$)/i.test(path) ? mediaCache : shellCache;
           if (cache) await cache.put(new URL(path, location.href).href, clone).catch(() => {});
         } catch { failed.push(path); }
         done++; updateUi(path.split("/").pop());
@@ -313,19 +339,16 @@ async function runOfflinePreloader(onDone, force = false) {
   await downloadList(files);
   if (!failed.length) {
     try { localStorage.setItem(OFFLINE_CACHE_FLAG, "1"); } catch {}
-    updateUi("Offline kit ready ✓");
+    updateUi("4K Offline Kit Ready ✓");
     setTimeout(() => finishLoader(onDone), 260);
   } else {
     updateUi(`${failed.length} failed — retry or play.`);
     retryBtn.classList.add("show"); contBtn.classList.add("show");
     retryBtn.onclick = async () => {
       retryBtn.classList.remove("show"); contBtn.classList.remove("show");
-      done = files.length - failed.length;
-      await downloadList(failed.slice());
-      if (!failed.length) {
-        try { localStorage.setItem(OFFLINE_CACHE_FLAG, "1"); } catch {}
-        setTimeout(() => finishLoader(onDone), 260);
-      } else { retryBtn.classList.add("show"); contBtn.classList.add("show"); }
+      done = files.length - failed.length; await downloadList(failed.slice());
+      if (!failed.length) { try { localStorage.setItem(OFFLINE_CACHE_FLAG, "1"); } catch {} setTimeout(() => finishLoader(onDone), 260); }
+      else { retryBtn.classList.add("show"); contBtn.classList.add("show"); }
     };
     contBtn.onclick = () => finishLoader(onDone);
   }
@@ -334,7 +357,7 @@ async function runOfflinePreloader(onDone, force = false) {
 function finishLoader(onDone) {
   const loader = $("#gate-loader");
   loader.classList.add("is-leaving");
-  setTimeout(() => { loader.classList.remove("is-active", "is-leaving"); document.documentElement.classList.remove("needs-gate"); onDone?.(); }, 300);
+  setTimeout(() => { loader.classList.remove("is-active", "is-leaving"); document.documentElement.classList.remove("needs-gate"); onDone?.(); }, 280);
 }
 
 function setupPasscodeGate(onUnlocked) {
@@ -345,15 +368,8 @@ function setupPasscodeGate(onUnlocked) {
 
   const paintDots = () => dots.forEach((d, i) => d.classList.toggle("is-filled", i < input.value.length));
   const submit = async () => {
-    if (input.value.trim() === PASSCODE) {
-      errEl.textContent = "";
-      await setPasscodeUnlocked();
-      runOfflinePreloader(onUnlocked, false);
-    } else {
-      errEl.textContent = "Try code 13713";
-      input.value = ""; paintDots();
-      card.classList.remove("is-shake"); void card.offsetWidth; card.classList.add("is-shake");
-    }
+    if (input.value.trim() === PASSCODE) { errEl.textContent = ""; await setPasscodeUnlocked(); runOfflinePreloader(onUnlocked, false); }
+    else { errEl.textContent = "Try code 13713"; input.value = ""; paintDots(); card.classList.remove("is-shake"); void card.offsetWidth; card.classList.add("is-shake"); }
   };
   input.oninput = () => { input.value = input.value.replace(/\D/g, "").slice(0, 5); paintDots(); if (input.value.length === 5) submit(); };
   input.onkeydown = (e) => { if (e.key === "Enter") submit(); };
@@ -375,7 +391,11 @@ function switchTab(tab, opts = {}) {
   $$(".desk-nav-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === tab));
   syncDock(tab);
   renderTab(tab);
-  if (!opts.keepScroll) window.scrollTo({ top: 0, behavior: "instant" });
+  if (!opts.keepScroll) {
+    document.documentElement.style.scrollBehavior = "auto";
+    window.scrollTo(0, 0);
+    document.documentElement.style.scrollBehavior = "";
+  }
 }
 
 let syncDock = () => {};
@@ -393,8 +413,7 @@ function initMobileDock() {
 
   const getTabIndex = (tabEl) => items.indexOf(tabEl);
   const refreshDockMetrics = () => {
-    trackWidth = track.clientWidth;
-    trackScrollWidth = track.scrollWidth;
+    trackWidth = track.clientWidth; trackScrollWidth = track.scrollWidth;
     maxTrackScroll = Math.max(0, trackScrollWidth - trackWidth);
     tabLefts = items.map((t) => t.offsetLeft);
     tabWidths = items.map((t) => t.offsetWidth);
@@ -409,10 +428,7 @@ function initMobileDock() {
     lens.style.setProperty("--lens-sx", skewX.toFixed(3));
     lens.style.setProperty("--lens-sy", skewY.toFixed(3));
     lens.classList.add("is-ready");
-    if (instant) {
-      void lens.offsetWidth;
-      requestAnimationFrame(() => lens.classList.remove("is-instant"));
-    }
+    if (instant) { void lens.offsetWidth; requestAnimationFrame(() => lens.classList.remove("is-instant")); }
   };
   const positionLensToTab = (tabIndex, instant = false) => {
     if (tabIndex < 0) return;
@@ -423,8 +439,7 @@ function initMobileDock() {
     dock.classList.remove("is-gliding");
   };
   const findNearestTabByClientX = (clientX) => {
-    const rect = track.getBoundingClientRect();
-    const trackX = clientX - rect.left + track.scrollLeft;
+    const rect = track.getBoundingClientRect(), trackX = clientX - rect.left + track.scrollLeft;
     let bestTab = items[0], bestDist = Infinity;
     for (let i = 0; i < items.length; i++) {
       const center = (tabLefts[i] ?? items[i].offsetLeft) + ((tabWidths[i] ?? items[i].offsetWidth) / 2);
@@ -568,64 +583,135 @@ function openModal(html, onBind) {
 function closeModal() { $("#modal-backdrop").classList.remove("open"); }
 
 function renderTab(tab) {
-  if (tab === "home") renderHome();
-  else if (tab === "plan") renderPlan();
-  else if (tab === "train") renderTrain();
+  if (tab === "train") renderTrain();
   else if (tab === "progress") renderProgressTab($("#view-progress"), state, getProgressCtx());
   else if (tab === "machines") renderMachines();
+  else if (tab === "plan") renderPlan();
+  else if (tab === "settings") renderSettings();
+}
+
+async function stampTodayAttendance(onDone) {
+  const todayKey = getTodayKey();
+  const exists = state.attendance.find((a) => a.date === todayKey && a.gymConfirmed);
+  if (exists) { showToast("Today is already stamped!"); return; }
+  if (getDayMeta(todayKey)?.weekday === "Sun") { showToast("Sundays are excluded from the 21-day pass."); return; }
+  const rec = { date: todayKey, gymConfirmed: true, note: "Stamped today", updatedAt: new Date().toISOString() };
+  await safeDbPut("attendance", rec);
+  state.attendance = state.attendance.filter((a) => a.date !== todayKey);
+  state.attendance.push(rec);
+  launchHeartBurst();
+  showToast("Stamped! +1 toward 21-Day Pass");
+  onDone?.();
 }
 
 function getProgressCtx() {
-  return {
-    getTodayKey, getDayMeta, openCheckInModal, openWorkoutDetailModal, triggerLocalPhotoUpload,
-    openNavyCalcModal: () => openNavyCalcModalInline(openModal, closeModal, state.profile.baseline),
-    launchHeartBurst, safeDbPut, dbDelete, showToast
-  };
+  return { getTodayKey, getDayMeta, openWorkoutDetailModal, triggerTransformPhotoUpload, stampTodayAttendance, launchHeartBurst, safeDbPut, dbDelete, showToast };
 }
 
-/* ==================== TAB 1: HOME (Hero + Top Quote + Mastery Rings + Focused Cards + Look & Backup) ==================== */
-function renderHome() {
-  const root = $("#view-home");
+/* ==================== TAB 1 (DEFAULT): TRAIN TODAY (Hero + 2-Muscle Workout Sequence) ==================== */
+function getSequenceItemsForCode(code, todayKey) {
+  const tmpl = state.training.templates[code] || state.training.templates.A;
+  const activeMonth = (todayKey >= "2027-01-01" && todayKey <= "2027-04-30") ? todayKey.slice(0, 7) : null;
+  const unlocks = activeMonth ? (state.training.monthlyUnlocks?.[activeMonth] || []) : [];
+  const activeWorkoutId = `seq_${todayKey}_${code}`;
+
+  return tmpl.slots.map((baseMoveId, idx) => {
+    const unlock = unlocks.find((u) => u.placedInCode === code && u.slotIdx === idx && !isMachineMastered(u.machineId));
+    const moveId = unlock ? unlock.moveId : baseMoveId;
+    const move = state.training.movements[moveId];
+    const last = getLastSetForMove(moveId, activeWorkoutId);
+    const best = getBestSetForMove(moveId, activeWorkoutId);
+    return {
+      key: `${code}_${idx}_${baseMoveId}`,
+      step: String(idx + 1).padStart(2, "0"),
+      moveId, baseMoveId, unlockInfo: unlock || null,
+      title: move?.name || moveId,
+      target: move?.unloadedDefault ? `${move?.repsText || "10 min"}` : `${tmpl.defaultSets || 3} sets × ${move?.repsText || "8–12"}`,
+      machineId: move?.machineId || null,
+      bodyweight: Boolean(move?.unloadedDefault),
+      lastSet: last,
+      bestSet: best,
+      defaultWeight: last?.weight != null ? Number(last.weight) : (move?.unloadedDefault ? 0 : 10),
+      defaultReps: last?.reps != null ? Number(last.reps) : (move?.repMin || 10)
+    };
+  });
+}
+
+function getGymRankTitle(dayNum, knownCount, doneWorkoutsCount) {
+  const xp = doneWorkoutsCount * 100 + knownCount * 35 + dayNum * 10;
+  if (xp >= 2200) return { title: "Indore Spartan 🏆", nextXp: 3500, xp };
+  if (xp >= 1400) return { title: "Machine Whisperer ⚡", nextXp: 2200, xp };
+  if (xp >= 900) return { title: "Momentum Builder 🔥", nextXp: 1400, xp };
+  if (xp >= 500) return { title: "Iron Explorer 🧱", nextXp: 900, xp };
+  return { title: "Rookie Lifter 🌱", nextXp: 500, xp };
+}
+
+function openRankEasterModal(cycle, knownCount, totalMachines) {
+  const doneCount = state.workouts.filter((w) => w.status === "completed").length;
+  const rk = getGymRankTitle(cycle.dayNumber, knownCount, doneCount);
+  const pct = Math.min(100, Math.round((rk.xp / rk.nextXp) * 100));
+  const randomDare = () => DAILY_DARES[Math.floor(Math.random() * DAILY_DARES.length)];
+  openModal(`
+    <div class="modal-head"><div><div class="kicker gold">Secret Gym Card</div><h3>${rk.title}</h3></div><button type="button" class="icon-btn" id="m-close">×</button></div>
+    <p class="small" style="margin-bottom:8px;">Day <strong>${cycle.dayNumber}/181</strong> · <strong>${knownCount}/${totalMachines}</strong> Machines Known · <strong>${doneCount}</strong> Sessions Logged</p>
+    <div class="pbar-track"><div class="pbar-fill emerald" style="width:${Math.max(10, pct)}%"></div></div>
+    <div class="cheat-box" style="margin-top:12px;">
+      <div class="kicker orange" style="margin-bottom:4px;">Today's Bonus Gym Dare</div>
+      <div id="dare-text" style="font-size:14px;font-weight:720;">${escapeHtml(randomDare())}</div>
+    </div>
+    <div class="btn-row" style="margin-top:12px;">
+      <button type="button" class="btn btn-primary btn-sm" id="dare-spin">🎲 Spin New Dare</button>
+    </div>
+  `, (sh) => {
+    sh.querySelector("#m-close").onclick = closeModal;
+    sh.querySelector("#dare-spin").onclick = () => {
+      sh.querySelector("#dare-text").textContent = randomDare();
+      playChime("egg");
+    };
+  });
+}
+
+function ensureTodaySeqDraft(todayKey, code) {
+  if (!state.seqState || state.seqState.date !== todayKey || !state.seqState.draftsByCode) {
+    const legacyCode = state.seqState?.date === todayKey ? state.seqState.code : null;
+    const drafts = legacyCode ? { [legacyCode]: { overrides: state.seqState.overrides || {}, values: state.seqState.values || {}, doneKeys: state.seqState.doneKeys || [], prKeys: [] } } : {};
+    state.seqState = { id: "seq_draft_v2", date: todayKey, draftsByCode: drafts };
+  }
+  if (!state.seqState.draftsByCode[code]) {
+    state.seqState.draftsByCode[code] = { overrides: {}, values: {}, doneKeys: [], prKeys: [] };
+  }
+  return state.seqState.draftsByCode[code];
+}
+
+function renderTrain() {
+  const root = $("#view-train");
   const todayKey = getTodayKey();
   const cycle = getCycleStatus(todayKey);
-  const pred = getPredeterminedDaySession(todayKey);
-  const dayMeta = getDayMeta(todayKey);
-  const challenge = computeChallengeState(state.attendance, todayKey, state.profile.challengeStartCredits || 15, state.profile.challengeTargetCredits || 21);
-  const completedWorkouts = state.workouts.filter((w) => w.status === "completed");
-  const strengthCnt = completedWorkouts.filter((w) => w.sessionCode !== "R").length;
-  const easyCnt = completedWorkouts.filter((w) => w.sessionCode === "R").length;
-  const quote = QUOTES[(state.settings.quoteIdx || 0) % QUOTES.length];
   const cd = getExamCountdownParts(Date.now());
+  const quote = QUOTES[(state.settings.quoteIdx || 0) % QUOTES.length];
+  const scheduledCode = getTodayWorkoutCode(todayKey);
+  const code = state.selectedTrainCode || scheduledCode;
+  const items = getSequenceItemsForCode(code, todayKey);
+  const todayDoneAlready = state.workouts.some((w) => w.date === todayKey && w.status === "completed");
+  const knownMachinesCount = state.equipment.machines.filter((m) => isMachineMastered(m.id)).length;
 
-  const weekDays = dayMeta ? state.calendar.days.filter((d) => d.weekId === dayMeta.weekId) : [];
-  const wkSet = new Set(weekDays.map((d) => d.date));
-  const wkDone = new Set(completedWorkouts.filter((w) => wkSet.has(w.date)).map((w) => w.date)).size;
-  const wkTarget = dayMeta ? (dayMeta.phase === 3 ? (dayMeta.flexWeekTarget || 3) : Math.max(1, weekDays.filter((d) => d.plannedSlot !== "REST" && d.plannedSlot !== "UNASSIGNED").length)) : 3;
-  const actualWorkPct = Math.min(100, Math.round((completedWorkouts.length / 101) * 100));
+  const draft = ensureTodaySeqDraft(todayKey, code);
+  const doneSet = new Set(draft.doneKeys || []);
+  const prSet = new Set(draft.prKeys || []);
+  const doneCount = items.filter((it) => doneSet.has(it.key)).length;
+  const pct = Math.round((doneCount / Math.max(1, items.length)) * 100);
+  const allDone = doneCount === items.length;
+  const finisherMsg = FINISHER_MSGS[cycle.dayNumber % FINISHER_MSGS.length];
 
-  const rings = [
-    { r: 72, color: "#fb923c", pct: cycle.fraction, label: "Cycle Days", val: `${cycle.dayNumber}/181`, sub: cycle.phaseLabel },
-    { r: 58, color: "#fbbf24", pct: completedWorkouts.length / 101, label: "Workouts", val: `${completedWorkouts.length}/101`, sub: `${strengthCnt} strength · ${easyCnt} cardio` },
-    { r: 44, color: "#f472b6", pct: Math.min(1, wkDone / wkTarget), label: "This Week", val: `${wkDone}/${wkTarget}`, sub: `${Math.max(0, wkTarget - wkDone)} remaining` },
-    { r: 30, color: "#38bdf8", pct: challenge.creditedCount / challenge.targetCredits, label: "21-Day Pass", val: `${challenge.creditedCount}/21`, sub: challenge.completed ? "Unlocked ✓" : `${challenge.remaining} left (7 Jan)` }
+  const splitButtons = [
+    { code: "A", name: "Chest & Triceps", sub: "Day 1" },
+    { code: "B", name: "Back & Biceps", sub: "Day 2" },
+    { code: "C", name: "Legs & Core", sub: "Day 3" },
+    { code: "R", name: "Shoulders & Forearms", sub: "Day 4" }
   ];
-  const svgRings = rings.map((rg) => {
-    const c = 2 * Math.PI * rg.r;
-    return `<circle class="ring-track" cx="84" cy="84" r="${rg.r}" stroke="${rg.color}" stroke-width="9"/>
-            <circle class="ring-prog" cx="84" cy="84" r="${rg.r}" stroke="${rg.color}" stroke-width="9" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - Math.max(0.02, rg.pct))).toFixed(2)}"/>`;
-  }).join("");
 
-  const sessionTitle = getSessionTitle(pred.sessionCode);
-  const stampGrid = Array.from({ length: 21 }, (_, idx) => {
-    const n = idx + 1;
-    const isDone = n <= challenge.creditedCount;
-    const isNext = n === challenge.creditedCount + 1;
-    return `<div class="pass-stamp ${isDone ? "done" : (isNext ? "next" : "")}">${isDone ? "✓" : n}</div>`;
-  }).join("");
-
-  const s = state.settings;
   root.innerHTML = `
-    <!-- Clean Punchy Hero -->
+    <!-- Clean Concise Top Hero -->
     <div class="today-hero">
       <div>
         <div class="today-hero-top">
@@ -633,12 +719,12 @@ function renderHome() {
             <span class="dot-pulse" aria-hidden="true"></span>
             <span>LIVE NOW · <span id="today-live-clock" class="tabular">${formatLiveWatch()}</span></span>
           </div>
-          <span class="badge orange tabular">Day ${cycle.dayNumber} / 181</span>
+          <button type="button" class="badge orange tabular hero-rank-btn" id="hero-rank-egg" title="Tap for Gym Rank & Dare">Day ${cycle.dayNumber} ✦</button>
         </div>
-        <h1 class="hero-greet">Hey Shub, ready? <span class="heart">♥</span></h1>
-        <p class="hero-sub">${pred.todayDone ? `✓ ${formatShortDate(todayKey)} done! Tomorrow (${formatShortDate(pred.tomorrowKey || addDaysToKey(todayKey, 1))}): ${escapeHtml(sessionTitle)}.` : `${pred.isRest ? "Rest & recover today." : `Next in sequence: ${escapeHtml(sessionTitle)}.`}`}</p>
+        <h1 class="hero-greet">Hey Shub, ready? <button type="button" class="hero-heart-btn" id="hero-heart-egg" aria-label="Sparkle heart">♥</button></h1>
+        <p class="hero-sub">${escapeHtml(quote.text)} — <em>${escapeHtml(quote.author)}</em></p>
       </div>
-      <div class="live-countdown" aria-label="Countdown to IIM Indore exam">
+      <div class="live-countdown" id="cd-indore-egg" role="button" tabindex="0" aria-label="Countdown to IIM Indore exam">
         <div class="cd-grid">
           <div class="cd-unit"><div class="num" data-cd-d>${cd.days}</div><div class="lbl">DAYS</div></div>
           <div class="cd-unit"><div class="num" data-cd-h>${String(cd.hours).padStart(2, "0")}</div><div class="lbl">HRS</div></div>
@@ -649,144 +735,364 @@ function renderHome() {
       </div>
     </div>
 
-    <!-- Quote at Top -->
-    <div class="quote-bar glass">
-      <span class="qm">“</span>
-      <div><blockquote>${escapeHtml(quote.text)}</blockquote><cite>— ${escapeHtml(quote.author)}</cite></div>
-      <button type="button" class="icon-circle" id="btn-next-q" aria-label="Next quote">↻</button>
-    </div>
-
-    <!-- Mastery Rings -->
+    <!-- Today's 2-Muscle Gym Selector (All 4 visible in 2x2 grid — ZERO scroll reset!) -->
     <div class="card panel-solid">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;">
-        <h3 style="font-size:17px;">Mastery Rings</h3>
-        <span class="tabular" style="font-size:22px;font-weight:850;color:#fde68a;">${actualWorkPct}%</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="kicker orange" style="margin:0;">Today's Gym · ${todayDoneAlready ? "Done ✓ (Switch freely)" : "2 Muscles / Day"}</div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" class="pill-btn ${state.cheatSheetMode ? "is-raw" : ""}" id="tr-cheat-toggle">${state.cheatSheetMode ? "Full Cards" : "🧠 Pocket Mode"}</button>
+          <span class="badge ${allDone ? "emerald" : "orange"} tabular" id="tr-count-badge">${doneCount} / ${items.length} Done</span>
+        </div>
       </div>
-      <div class="rings-body">
-        <div class="rings-svg-wrap">
-          <svg viewBox="0 0 168 168" aria-label="Mastery Rings">${svgRings}</svg>
-          <div class="rings-center"><div class="big tabular">${actualWorkPct}%</div><div class="cap">DONE</div></div>
-        </div>
-        <div class="ring-legend">
-          ${rings.map((rg) => `<div class="legend-item"><span class="legend-dot" style="background:${rg.color}"></span><div style="flex:1;min-width:0;"><div class="legend-top"><span>${rg.label}</span><span class="tabular" style="color:${rg.color}">${rg.val}</span></div><div class="legend-sub">${escapeHtml(rg.sub)}</div></div></div>`).join("")}
-        </div>
+      <h2 style="margin:6px 0 4px;">${escapeHtml(getSessionTitle(code))}</h2>
+      <div class="pbar-track"><div class="pbar-fill ${allDone ? "emerald" : ""}" id="tr-prog-bar" style="width:${Math.max(4, pct)}%"></div></div>
+
+      <div class="train-split-grid" role="group" aria-label="2-muscle workout selector">
+        ${splitButtons.map((s) => `
+          <button type="button" class="split-btn ${code === s.code ? "is-active" : ""}" data-tr-code="${s.code}">
+            <span class="sb-name">${escapeHtml(s.name)}</span>
+            <span class="sb-sub">${s.sub}${scheduledCode === s.code ? " · Today" : ""}</span>
+          </button>`).join("")}
       </div>
     </div>
 
-    <!-- Focused Next Workout -->
-    <div class="card panel-solid">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-        <div class="kicker orange" style="margin:0;">${escapeHtml(pred.label)}</div>
-        ${pred.todayDone ? `<span class="badge emerald">✓ Today Done</span>` : `<span class="badge orange">${wkDone}/${wkTarget} This Week</span>`}
-      </div>
-      <h2 style="margin-bottom:10px;">${escapeHtml(sessionTitle)}</h2>
-      <button type="button" class="btn btn-primary btn-block" id="home-open-train">${pred.todayDone ? `Preview ${escapeHtml(sessionTitle)} →` : `Start ${escapeHtml(sessionTitle)} →`}</button>
+    <div id="tr-complete-banner">
+      ${allDone ? `
+        <div class="card panel-solid" style="border-color:rgba(52,211,153,0.65);background:rgba(16,40,30,0.72);">
+          <h3 style="color:var(--meadow-emerald);">✓ Workout Complete!</h3>
+          <p class="small" style="margin:4px 0 10px;">${escapeHtml(finisherMsg)}</p>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sky btn-sm" id="tr-stamp-att">✓ Stamp Attendance (+1)</button>
+            <button type="button" class="btn btn-emerald btn-sm" id="tr-reset-seq">New Sequence</button>
+          </div>
+        </div>` : ""}
     </div>
 
-    <!-- Focused 21-Day Attendance Pass -->
-    <div class="card panel-solid" style="border-color:rgba(56,189,248,0.40);">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <div class="kicker sky" style="margin:0;">21-Day Attendance Pass</div>
-        <span class="badge sky tabular">${challenge.creditedCount} / 21 Days</span>
-      </div>
-      <div class="pass-stamps">${stampGrid}</div>
-      ${!challenge.completed ? `
-        <button type="button" class="btn btn-sky btn-block btn-sm" id="home-stamp-today">✓ Stamp Today Present (+1)</button>
-      ` : `<div class="small" style="color:var(--meadow-emerald);font-weight:750;">🏆 21-Day Pass Complete (${challenge.totalVisitsConfirmed} visits logged)</div>`}
-    </div>
-
-    <!-- Inline Visible Look & Backup Section (No Cluttered Settings Popup) -->
-    <div class="card panel-solid" id="look-backup-section">
-      <div class="kicker orange">Look &amp; Backup</div>
-      <div class="chip-row" style="margin-bottom:8px;">
-        ${[["frosted","Frosted"],["clear","Glass"],["raw","Clear"],["dynamic","Dynamic"],["fav","★ My Fav"]].map(([k,l]) => `<button type="button" class="chip ${s.glassMode===k?"is-active":""}" data-gmode="${k}">${l}</button>`).join("")}
-      </div>
-      <div class="field-grid-2">
-        <div><label class="field-label" for="hm-opacity">Glass Opacity (<span id="hm-op-val">${Math.round(s.glassAlpha * 100)}</span>%)</label><input id="hm-opacity" type="range" min="10" max="85" value="${Math.round(s.glassAlpha * 100)}" style="width:100%;accent-color:var(--accent-bright);" /></div>
-        <div><label class="field-label" for="hm-blur">Glass Blur (<span id="hm-bl-val">${s.glassBlur}</span>px)</label><input id="hm-blur" type="range" min="0" max="24" value="${s.glassBlur}" style="width:100%;accent-color:var(--accent-bright);" /></div>
-      </div>
-      <div class="toggle-row" style="margin-top:4px;"><span>24-hour clock</span><label class="switch"><input type="checkbox" id="hm-24h" ${s.timeFormat==="24h"?"checked":""}><span class="switch-slider"></span></label></div>
-      <div class="btn-row" style="margin-top:10px;">
-        <button type="button" class="btn btn-sm" id="hm-save-fav">★ Save Fav</button>
-        <button type="button" class="btn btn-primary btn-sm" id="hm-backup-json">Save Backup</button>
-        <button type="button" class="btn btn-sm" id="hm-restore-json">Restore</button>
-        <button type="button" class="btn btn-sm" id="hm-csv">CSV</button>
-      </div>
-      <details style="margin-top:8px;">
-        <summary class="small" style="cursor:pointer;color:var(--text-muted);">Refresh Cache / Reset ▾</summary>
-        <div class="btn-row" style="margin-top:8px;">
-          <button type="button" class="btn btn-sm" id="hm-redl">Re-sync Offline Kit</button>
-          <button type="button" class="btn btn-danger btn-sm" id="hm-wipe">Erase Data</button>
+    ${state.cheatSheetMode ? `
+      <div class="card panel-solid">
+        <div class="kicker gold">Pocket Cheat Sheet (Put Phone Away!)</div>
+        <div style="display:grid;gap:8px;margin:10px 0 14px;">
+          ${items.map((it) => {
+            const effId = draft.overrides[it.key] || it.moveId;
+            const mv = state.training.movements[effId];
+            return `<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 11px;border-radius:12px;background:rgba(14,9,12,0.56);border:1px solid rgba(255,240,224,0.12);"><span><strong>${it.step}. ${escapeHtml(mv?.name || it.title)}</strong> ${mv?.machineId ? `<span class="badge orange">${mv.machineId}</span>` : ""}</span><span class="small">${escapeHtml(it.target)}</span></div>`;
+          }).join("")}
         </div>
-      </details>
-    </div>
+        <button type="button" class="btn btn-primary btn-block" id="tr-finish-pocket">✓ Finish Whole Workout</button>
+      </div>
+    ` : `
+      <div class="seq-list">
+        ${items.map((it) => {
+          const effMoveId = draft.overrides[it.key] || it.moveId;
+          const moveObj = state.training.movements[effMoveId];
+          const mId = moveObj?.machineId || null;
+          const photoUrl = mId ? getMachinePhotoSrc(mId) : "";
+          const activeLast = getLastSetForMove(effMoveId, `seq_${todayKey}_${code}`);
+          const defW = activeLast?.weight != null ? Number(activeLast.weight) : it.defaultWeight;
+          const defR = activeLast?.reps != null ? Number(activeLast.reps) : it.defaultReps;
+          const val = draft.values[it.key] || { weight: defW, reps: defR };
+          const isDone = doneSet.has(it.key);
+          const isPr = prSet.has(it.key);
+          const area = getMoveMuscleGroup(effMoveId).primary;
+          const isUnlockActive = Boolean(it.unlockInfo && !draft.overrides[it.key]);
+          const isShoulderCare = ["M14", "M21", "M22"].includes(mId || "");
+          const isTreadmill = effMoveId === "m24_treadmill";
+          const visual = photoUrl
+            ? `<img src="${photoUrl}" alt="${escapeHtml(moveObj?.name || it.title)}" />`
+            : getMovementDiagramSvg(moveObj?.diagram || "glute_bridge");
+
+          return `
+            <div class="seq-card ${isDone ? "is-done" : ""} ${isUnlockActive ? "is-new-unlock" : ""}" data-seq-card="${it.key}">
+              <div class="seq-media" ${photoUrl ? `data-zoom-img="${photoUrl}" data-zoom-title="${escapeHtml(moveObj?.name || it.title)}"` : ""}>
+                ${visual}
+                <span class="seq-step-badge">Step ${it.step}${mId ? ` · ${mId}` : ""}</span>
+                <span class="seq-station-badge">${escapeHtml(area)}</span>
+              </div>
+              <div class="seq-body">
+                ${isUnlockActive ? `
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+                    <span class="unlock-pill">🆕 ${escapeHtml(it.unlockInfo.note)}</span>
+                    <div style="display:flex;gap:4px;">
+                      <button type="button" class="pill-btn" data-fam-swap="${it.key}" data-fam-id="${it.unlockInfo.familiarMoveId}">⇄ Use Familiar</button>
+                      <button type="button" class="pill-btn" style="border-color:rgba(52,211,153,0.5);color:#a7f3d0;" data-master-id="${it.unlockInfo.machineId}">✓ Mastered</button>
+                    </div>
+                  </div>` : ""}
+
+                <div class="seq-head">
+                  <div>
+                    <h3 style="font-size:17px;">${escapeHtml(moveObj?.name || it.title)}</h3>
+                    <div class="small">${escapeHtml(it.target)} · ${escapeHtml(moveObj?.keyCue || "Move smoothly.")}</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                      ${activeLast ? `<span class="last-lift-chip">Last: ${activeLast.weight} kg × ${activeLast.reps}</span>` : ""}
+                      ${isPr ? `<span class="last-lift-chip is-pr">🏆 NEW PR!</span>` : ""}
+                      ${isTreadmill ? `<span class="last-lift-chip" style="color:#fde68a;">🏃 10 min Max Cap</span>` : ""}
+                      ${isShoulderCare ? `<span class="last-lift-chip" style="color:#bae6fd;">🛡 Shoulder-safe depth</span>` : ""}
+                    </div>
+                  </div>
+                  <button type="button" class="pill-btn" data-swap-key="${it.key}" data-move-id="${effMoveId}">Busy?</button>
+                </div>
+
+                ${!it.bodyweight && !moveObj?.unloadedDefault ? `
+                  <div class="seq-controls">
+                    <div class="mini-stepper">
+                      <button type="button" data-sq="${it.key}" data-f="weight" data-d="-2.5">−</button>
+                      <span data-sq-disp="${it.key}:weight">${val.weight} kg</span>
+                      <button type="button" data-sq="${it.key}" data-f="weight" data-d="2.5">+</button>
+                    </div>
+                    <div class="mini-stepper">
+                      <button type="button" data-sq="${it.key}" data-f="reps" data-d="-1">−</button>
+                      <span data-sq-disp="${it.key}:reps">${val.reps} reps</span>
+                      <button type="button" data-sq="${it.key}" data-f="reps" data-d="1">+</button>
+                    </div>
+                  </div>
+                ` : `<div style="height:10px;"></div>`}
+
+                <button type="button" class="btn btn-primary btn-block seq-done-btn" data-done-key="${it.key}" data-move-id="${effMoveId}" data-mach-id="${mId || ""}">
+                  ${isDone ? "✓ Completed (Tap to undo)" : "✓ Mark Done"}
+                </button>
+              </div>
+            </div>`;
+        }).join("")}
+      </div>
+    `}
   `;
 
-  $("#btn-next-q").onclick = () => { state.settings.quoteIdx = ((state.settings.quoteIdx || 0) + 1) % QUOTES.length; safeDbPut("settings", state.settings); renderHome(); };
-  $("#home-open-train").onclick = () => { state.selectedTrainCode = pred.sessionCode; switchTab("train"); };
-  $("#home-stamp-today")?.addEventListener("click", async () => {
-    const exists = state.attendance.find((a) => a.date === todayKey && a.gymConfirmed);
-    if (exists) { showToast("Today is already stamped!"); return; }
-    const dt = getDayMeta(todayKey);
-    if (dt?.weekday === "Sun") { showToast("Sundays are excluded from the 21-day pass."); return; }
-    const rec = { date: todayKey, gymConfirmed: true, note: "Stamped from Home", updatedAt: new Date().toISOString() };
-    await safeDbPut("attendance", rec);
-    state.attendance = state.attendance.filter((a) => a.date !== todayKey);
-    state.attendance.push(rec);
+  predecodeImages(root);
+
+  $("#hero-rank-egg")?.addEventListener("click", () => { playChime("egg"); openRankEasterModal(cycle, knownMachinesCount, state.equipment.machines.length || 25); });
+  $("#hero-heart-egg")?.addEventListener("click", () => {
+    playChime("egg");
     launchHeartBurst();
-    showToast("Stamped! +1 day toward 21-Day Pass");
-    renderHome();
+    showToast(HYPE_QUOTES[Math.floor(Math.random() * HYPE_QUOTES.length)]);
+  });
+  $("#cd-indore-egg")?.addEventListener("click", () => {
+    playChime("egg");
+    launchConfettiBurst();
+    showToast(`${cd.days} days to 12 Apr · Sweat now, shine at IIM Indore 🎓`);
   });
 
-  // Inline Look & Backup bindings
-  $$("[data-gmode]").forEach((b) => {
-    b.onclick = async () => {
-      const m = b.dataset.gmode;
-      state.settings.glassMode = m;
-      if (m === "raw") { state.settings.glassAlpha = 0.12; state.settings.glassBlur = 4; }
-      if (m === "clear") { state.settings.glassAlpha = 0.24; state.settings.glassBlur = 8; }
-      if (m === "frosted") { state.settings.glassAlpha = 0.36; state.settings.glassBlur = 14; }
-      if (m === "fav") { state.settings.glassAlpha = state.settings.favAlpha ?? 0.34; state.settings.glassBlur = state.settings.favBlur ?? 14; }
-      applyGlassVars();
-      await safeDbPut("settings", state.settings);
-      renderHome();
+  $("#tr-cheat-toggle").onclick = () => { state.cheatSheetMode = !state.cheatSheetMode; renderTrain(); };
+  $$("[data-tr-code]").forEach((b) => { b.onclick = () => { state.selectedTrainCode = b.dataset.trCode; renderTrain(); }; });
+
+  const completeAll = async () => {
+    const wRec = {
+      id: `seq_${todayKey}_${code}`, date: todayKey, sessionCode: code, durationMode: "regular",
+      status: "completed", timeOfDay: getAutoTimeOfDay(), completedSets: items.length,
+      note: `${getSessionTitle(code)} completed`, completedAt: new Date().toISOString()
+    };
+    await safeDbPut("workouts", wRec);
+    state.workouts = state.workouts.filter((w) => w.id !== wRec.id);
+    state.workouts.push(wRec);
+    playChime("pr");
+    launchHeartBurst();
+    launchConfettiBurst();
+    showToast("Workout Done! Logged cleanly 🎉");
+  };
+
+  $("#tr-finish-pocket")?.addEventListener("click", async () => {
+    draft.doneKeys = items.map((i) => i.key);
+    await safeDbPut("checkpoint", state.seqState);
+    await completeAll();
+    renderTrain();
+  });
+
+  const bindBannerActions = () => {
+    $("#tr-stamp-att")?.addEventListener("click", () => stampTodayAttendance());
+    $("#tr-reset-seq")?.addEventListener("click", async () => {
+      state.seqState.draftsByCode[code] = { overrides: {}, values: {}, doneKeys: [], prKeys: [] };
+      await safeDbPut("checkpoint", state.seqState); renderTrain();
+    });
+  };
+  bindBannerActions();
+
+  $$("[data-zoom-img]").forEach((el) => {
+    el.onclick = () => openModal(`<div class="modal-head"><h3>${escapeHtml(el.dataset.zoomTitle)} · 4K</h3><button type="button" class="icon-btn" id="m-close">×</button></div><img src="${el.dataset.zoomImg}" style="width:100%;max-height:76dvh;object-fit:contain;border-radius:16px;"/>`, (sh) => { sh.querySelector("#m-close").onclick = closeModal; });
+  });
+  $$("[data-fam-swap]").forEach((btn) => {
+    btn.onclick = () => {
+      draft.overrides[btn.dataset.famSwap] = btn.dataset.famId;
+      safeDbPut("checkpoint", state.seqState);
+      showToast(`Switched to familiar ${state.training.movements[btn.dataset.famId]?.name || ""}`);
+      renderTrain();
     };
   });
-  $("#hm-opacity").oninput = (e) => {
-    state.settings.glassAlpha = Number(e.target.value) / 100;
-    state.settings.glassMode = "custom";
-    $("#hm-op-val").textContent = e.target.value;
-    applyGlassVars();
-  };
-  $("#hm-opacity").onchange = () => safeDbPut("settings", state.settings);
-  $("#hm-blur").oninput = (e) => {
-    state.settings.glassBlur = Number(e.target.value);
-    state.settings.glassMode = "custom";
-    $("#hm-bl-val").textContent = e.target.value;
-    applyGlassVars();
-  };
-  $("#hm-blur").onchange = () => safeDbPut("settings", state.settings);
-  $("#hm-24h").onchange = async (e) => { state.settings.timeFormat = e.target.checked ? "24h" : "12h"; await safeDbPut("settings", state.settings); renderHome(); };
-  $("#hm-save-fav").onclick = async () => { state.settings.favAlpha = state.settings.glassAlpha; state.settings.favBlur = state.settings.glassBlur; state.settings.glassMode = "fav"; applyGlassVars(); await safeDbPut("settings", state.settings); showToast("Saved ★ My Fav"); renderHome(); };
-  $("#hm-backup-json").onclick = async () => { const bk = await exportFullBackup({ includeImages: true }); downloadTextFile(`gym2027-backup-${todayKey}.json`, JSON.stringify(bk)); state.settings.lastBackupAt = new Date().toISOString(); await safeDbPut("settings", state.settings); showToast("Backup downloaded!"); };
-  $("#hm-csv").onclick = () => downloadTextFile("gym2027-workouts.csv", buildCsv(["date","sessionCode","status","completedSets","note"], state.workouts.map((w) => [w.date,w.sessionCode,w.status,w.completedSets,w.note])), "text/csv");
-  $("#hm-restore-json").onclick = () => {
-    const inp = $("#hidden-json-import"); inp.value = "";
-    inp.onchange = async () => {
-      const f = inp.files?.[0]; if (!f) return;
-      try {
-        const parsed = JSON.parse(await f.text()), check = validateBackupObject(parsed);
-        if (!check.ok) { showToast(`Invalid: ${check.errors[0]}`); return; }
-        await importBackupObject(parsed, "merge"); await loadUserRecords(); renderHome(); showToast("Backup restored ✓");
-      } catch { showToast("Invalid JSON file."); }
+  $$("[data-master-id]").forEach((btn) => {
+    btn.onclick = async () => {
+      const mId = btn.dataset.masterId;
+      const upd = { ...getMachineMeta(mId), id: mId, familiarity: 4 };
+      state.equipmentMeta[mId] = upd;
+      await safeDbPut("equipmentMeta", upd);
+      playChime("done");
+      showToast(`${mId} marked Mastered! ✓`);
+      renderTrain();
     };
-    inp.click();
-  };
-  $("#hm-redl").onclick = () => { localStorage.removeItem(OFFLINE_CACHE_FLAG); runOfflinePreloader(() => renderHome(), true); };
-  $("#hm-wipe").onclick = async () => { if (confirm("Erase ALL local data and reset?") && confirm("Are you 100% sure?")) { await deleteAllData(); location.reload(); } };
+  });
+  $$("[data-sq]").forEach((btn) => {
+    btn.onclick = () => {
+      const k = btn.dataset.sq, f = btn.dataset.f, d = Number(btn.dataset.d);
+      const item = items.find((x) => x.key === k);
+      const effMoveId = draft.overrides[k] || item?.moveId;
+      const activeLast = getLastSetForMove(effMoveId, `seq_${todayKey}_${code}`);
+      const cur = draft.values[k] || {
+        weight: activeLast?.weight != null ? Number(activeLast.weight) : (item?.defaultWeight || 0),
+        reps: activeLast?.reps != null ? Number(activeLast.reps) : (item?.defaultReps || 10)
+      };
+      cur[f] = Math.max(0, Number((cur[f] + d).toFixed(1)));
+      draft.values[k] = cur;
+      const disp = document.querySelector(`[data-sq-disp="${k}:${f}"]`);
+      if (disp) disp.textContent = f === "weight" ? `${cur[f]} kg` : `${cur[f]} reps`;
+      if (navigator.vibrate) try { navigator.vibrate(4); } catch {}
+      safeDbPut("checkpoint", state.seqState);
+    };
+  });
+  $$("[data-swap-key]").forEach((btn) => {
+    btn.onclick = () => {
+      const k = btn.dataset.swapKey, activeIds = items.map((x) => draft.overrides[x.key] || x.moveId);
+      const sub = getSafeBusySubstitute(btn.dataset.moveId, state.training, activeIds);
+      draft.overrides[k] = sub.moveId;
+      safeDbPut("checkpoint", state.seqState); showToast(`Swapped to ${sub.name}`); renderTrain();
+    };
+  });
+  $$("[data-done-key]").forEach((btn) => {
+    btn.onclick = async () => {
+      const k = btn.dataset.doneKey, moveId = btn.dataset.moveId, machId = btn.dataset.machId || null;
+      const doneArr = new Set(draft.doneKeys || []);
+      const prArr = new Set(draft.prKeys || []);
+      const cardEl = document.querySelector(`[data-seq-card="${k}"]`);
+      const wasDone = doneArr.has(k);
+      const deterministicSetId = `set_${todayKey}_${code}_${k}`;
+
+      if (wasDone) {
+        doneArr.delete(k); prArr.delete(k);
+        draft.doneKeys = Array.from(doneArr);
+        draft.prKeys = Array.from(prArr);
+        state.sets = state.sets.filter((s) => s.id !== deterministicSetId);
+        await dbDelete("sets", deterministicSetId).catch(() => {});
+        cardEl?.classList.remove("is-done"); btn.textContent = "✓ Mark Done";
+      } else {
+        doneArr.add(k); draft.doneKeys = Array.from(doneArr);
+        cardEl?.classList.add("is-done"); btn.textContent = "✓ Completed (Tap to undo)";
+        const item = items.find((x) => x.key === k);
+        const workoutId = `seq_${todayKey}_${code}`;
+        const activeLast = getLastSetForMove(moveId, workoutId);
+        const prevBest = getBestSetForMove(moveId, workoutId);
+        const val = draft.values[k] || {
+          weight: activeLast?.weight != null ? Number(activeLast.weight) : (item?.defaultWeight || 0),
+          reps: activeLast?.reps != null ? Number(activeLast.reps) : (item?.defaultReps || 10)
+        };
+        let beatPr = false;
+        if (!item?.bodyweight) {
+          if (prevBest && (val.weight > Number(prevBest.weight || 0) || (val.weight === Number(prevBest.weight || 0) && val.reps > Number(prevBest.reps || 0)))) {
+            beatPr = true;
+            prArr.add(k);
+            draft.prKeys = Array.from(prArr);
+          }
+          const setRec = {
+            id: deterministicSetId, workoutId, date: todayKey, moveId,
+            moveName: state.training.movements[moveId]?.name || item?.title || moveId,
+            machineId: machId, setNum: 1, weight: val.weight, reps: val.reps, rir: 2,
+            formControlled: true, loggedAt: new Date().toISOString()
+          };
+          await safeDbPut("sets", setRec);
+          state.sets = state.sets.filter((s) => s.id !== deterministicSetId);
+          state.sets.push(setRec);
+        }
+        if (beatPr) {
+          playChime("pr");
+          launchConfettiBurst();
+          showToast(`🏆 NEW PR! ${state.training.movements[moveId]?.name || "Lift"} (${val.weight} kg × ${val.reps})`);
+        } else {
+          playChime("done");
+        }
+        if (navigator.vibrate) try { navigator.vibrate(10); } catch {}
+      }
+
+      const newCount = items.filter((it) => doneArr.has(it.key)).length;
+      const newPct = Math.round((newCount / Math.max(1, items.length)) * 100);
+      const isComplete = newCount === items.length;
+      const badge = $("#tr-count-badge"), bar = $("#tr-prog-bar"), banner = $("#tr-complete-banner");
+      if (badge) { badge.textContent = `${newCount} / ${items.length} Done`; badge.className = `badge ${isComplete ? "emerald" : "orange"} tabular`; }
+      if (bar) { bar.style.width = `${Math.max(4, newPct)}%`; bar.className = `pbar-fill ${isComplete ? "emerald" : ""}`; }
+      await safeDbPut("checkpoint", state.seqState);
+
+      if (isComplete && !wasDone) {
+        await completeAll();
+        if (banner) {
+          banner.innerHTML = `<div class="card panel-solid" style="border-color:rgba(52,211,153,0.65);background:rgba(16,40,30,0.72);"><h3 style="color:var(--meadow-emerald);">✓ Workout Complete!</h3><p class="small" style="margin:4px 0 10px;">${escapeHtml(finisherMsg)}</p><div class="btn-row"><button type="button" class="btn btn-sky btn-sm" id="tr-stamp-att">✓ Stamp Attendance (+1)</button><button type="button" class="btn btn-emerald btn-sm" id="tr-reset-seq">New Sequence</button></div></div>`;
+          bindBannerActions();
+        }
+      } else if (!isComplete && banner) { banner.innerHTML = ""; }
+      if (draft.prKeys?.includes(k)) renderTrain();
+    };
+  });
 }
 
-/* ==================== TAB 2: PLAN (Clean Hero -> Primary -> Secondary Hierarchy) ==================== */
+/* ==================== TAB 3: MACHINES (Full-Bleed 3:4 Portrait 4K App-Store Cards) ==================== */
+function renderMachineCardsHtml() {
+  const q = state.machineSearch.trim().toLowerCase();
+  const list = state.equipment.machines.filter((m) => (state.machineCategory === "All" || m.category === state.machineCategory) && (!q || `${m.id} ${m.name} ${m.trainedArea}`.toLowerCase().includes(q)));
+  return list.map((m) => {
+    const known = isMachineMastered(m.id);
+    return `
+      <button type="button" class="machine-card" data-open-machine="${m.id}">
+        <img src="${getMachinePhotoSrc(m.id)}" alt="${escapeHtml(m.name)}" />
+        <span class="seq-step-badge">${m.id}</span>
+        ${known ? `<span class="seq-station-badge" style="color:var(--meadow-emerald);">✓ Known</span>` : `<span class="seq-station-badge">New</span>`}
+        <div class="machine-card-scrim">
+          <div class="machine-card-title">${escapeHtml(m.name)}</div>
+          <div class="machine-card-sub">${escapeHtml(m.category)} · ${escapeHtml(m.trainedArea)}</div>
+        </div>
+      </button>`;
+  }).join("");
+}
+
+function renderMachines() {
+  const root = $("#view-machines");
+  const cats = ["All", ...state.equipment.categories];
+  root.innerHTML = `
+    <div class="card panel-solid">
+      <div class="kicker orange">Gym Machines · M01–M25 (4K UHD)</div>
+      <input id="eq-search" class="input" placeholder="Search chest, leg, cable, M15…" value="${escapeHtml(state.machineSearch)}" />
+      <div class="chip-row" style="margin-top:10px;margin-bottom:0;">
+        ${cats.map((c) => `<button type="button" class="chip ${state.machineCategory === c ? "is-active" : ""}" data-eq-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join("")}
+      </div>
+    </div>
+    <div class="machine-grid" id="eq-grid-list">${renderMachineCardsHtml()}</div>
+  `;
+  const bindCards = () => {
+    $$("[data-open-machine]").forEach((b) => { b.onclick = () => openMachineModal(b.dataset.openMachine); });
+    predecodeImages(root);
+  };
+  bindCards();
+  $("#eq-search").oninput = (e) => { state.machineSearch = e.target.value; $("#eq-grid-list").innerHTML = renderMachineCardsHtml(); bindCards(); };
+  $$("[data-eq-cat]").forEach((b) => { b.onclick = () => { state.machineCategory = b.dataset.eqCat; renderMachines(); }; });
+}
+
+function openMachineModal(id) {
+  const m = getMachineObj(id); if (!m) return;
+  const meta = getMachineMeta(id), fullSrc = getMachinePhotoSrc(id);
+  openModal(`
+    <div class="modal-head"><div><div class="kicker orange">${m.id} · ${escapeHtml(m.category)}</div><h3>${escapeHtml(m.name)}</h3></div><button type="button" class="icon-btn" id="m-close">×</button></div>
+    <img src="${fullSrc}" alt="${escapeHtml(m.name)}" style="width:100%;max-height:58dvh;object-fit:contain;background:#120b0e;border-radius:16px;margin-bottom:10px;" />
+    <p class="small" style="margin-bottom:10px;"><strong>Setup tip:</strong> ${escapeHtml(m.setupAction)}</p>
+    <div class="toggle-row"><span><strong>I know this machine cleanly ✓</strong></span><label class="switch"><input type="checkbox" id="eq-known" ${isMachineMastered(id) ? "checked" : ""}><span class="switch-slider"></span></label></div>
+    <label class="field-label" for="eq-seat" style="margin-top:8px;">Saved Pin / Weight Note</label>
+    <input id="eq-seat" class="input" value="${escapeHtml(meta.settings || "")}" placeholder="e.g. Seat 4 · 15 kg" />
+    <div class="btn-row" style="margin-top:12px;">
+      <button type="button" class="btn btn-primary" id="eq-save">Save</button>
+    </div>
+  `, (sh) => {
+    sh.querySelector("#m-close").onclick = closeModal;
+    sh.querySelector("#eq-save").onclick = async () => {
+      const fam = sh.querySelector("#eq-known").checked ? 4 : 0;
+      const upd = { ...meta, id, familiarity: fam, settings: sh.querySelector("#eq-seat").value.trim() };
+      state.equipmentMeta[id] = upd; await safeDbPut("equipmentMeta", upd);
+      closeModal(); showToast(`${id} saved`); renderMachines();
+    };
+  });
+}
+
+/* ==================== TAB 4: PLAN (Hero -> Primary -> Secondary) ==================== */
 function renderPlan() {
   const root = $("#view-plan");
   const todayKey = getTodayKey();
@@ -794,30 +1100,25 @@ function renderPlan() {
   const doneByDate = new Map();
   for (const w of state.workouts) if (!doneByDate.has(w.date) || w.status === "completed") doneByDate.set(w.date, w);
 
-  // HERO: Current Week 7-day strip
   const todayMeta = getDayMeta(todayKey) || state.calendar.days[0];
   const weekDays = state.calendar.days.filter((d) => d.weekId === todayMeta.weekId);
   const wkDoneCount = weekDays.filter((d) => doneByDate.get(d.date)?.status === "completed").length;
   const wkTarget = todayMeta.phase === 3 ? (todayMeta.flexWeekTarget || 3) : Math.max(1, weekDays.filter((d) => d.plannedSlot !== "REST" && d.plannedSlot !== "UNASSIGNED").length);
 
-  // PRIMARY: Selected month clean 7-col calendar grid
   const months = [
-    { key: "2027-01", short: "Jan", label: "January 2027" },
-    { key: "2027-02", short: "Feb", label: "February 2027" },
-    { key: "2027-03", short: "Mar", label: "March 2027" },
-    { key: "2027-04", short: "Apr", label: "April 2027" },
-    { key: "2027-05", short: "May", label: "May 2027" },
-    { key: "2027-06", short: "Jun", label: "June 2027" }
+    { key: "2027-01", short: "Jan" }, { key: "2027-02", short: "Feb" },
+    { key: "2027-03", short: "Mar" }, { key: "2027-04", short: "Apr" },
+    { key: "2027-05", short: "May" }, { key: "2027-06", short: "Jun" }
   ];
   const activeMonth = state.planMonth || "2027-01";
   const mDays = state.calendar.days.filter((d) => d.month === activeMonth);
   const firstDow = new Date(Date.UTC(Number(activeMonth.slice(0, 4)), Number(activeMonth.slice(5, 7)) - 1, 1)).getUTCDay();
-  const leadingBlanks = (firstDow + 6) % 7; // Monday = 0
+  const leadingBlanks = (firstDow + 6) % 7;
+  const mUnlocks = state.training.monthlyUnlocks?.[activeMonth] || [];
 
-  const shortTag = (s) => s === "R" ? "Cardio" : (s === "L1" || s === "L2" ? "Lower" : (s === "REST" ? "Rest" : (s === "UNASSIGNED" ? "Flex" : s)));
+  const shortTag = (s) => s === "R" ? "Shld+Arm" : (s === "L1" || s === "L2" || s === "C" ? "Legs" : (s === "REST" ? "Rest" : (s === "A" ? "Chest+Tri" : (s === "B" ? "Back+Bi" : "Flex"))));
 
   root.innerHTML = `
-    <!-- HERO: This Week -->
     <div class="card panel-solid">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
         <div class="kicker orange" style="margin:0;">Hero · This Week (${formatShortDate(weekDays[0].weekStart)} – ${formatShortDate(weekDays[weekDays.length - 1].weekEnd)})</div>
@@ -837,10 +1138,9 @@ function renderPlan() {
       </div>
     </div>
 
-    <!-- PRIMARY: Visual Monthly Calendar -->
     <div class="card panel-solid">
       <div class="kicker orange">Primary · Monthly Calendar</div>
-      <div class="chip-scroll">
+      <div class="chip-row" style="margin-bottom:4px;">
         ${months.map((m) => `<button type="button" class="chip ${activeMonth === m.key ? "is-active" : ""}" data-pm="${m.key}">${m.short}</button>`).join("")}
       </div>
       <div class="cal-dow-row"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
@@ -849,39 +1149,36 @@ function renderPlan() {
         ${mDays.map((d) => {
           const slot = getEffectiveSlot(d.date), done = doneByDate.get(d.date)?.status === "completed";
           const cls = done ? "is-done slot-done" : (slot === "R" ? "slot-cardio" : (["A","B","C","L1","L2"].includes(slot) ? "slot-lift" : "slot-rest"));
-          return `
-            <button type="button" class="cal-cell ${cls} ${d.date === todayKey ? "is-today" : ""}" data-edit-day="${d.date}">
-              <span class="cn">${Number(d.date.slice(8))}</span>
-              <span class="cd"></span>
-            </button>`;
+          return `<button type="button" class="cal-cell ${cls} ${d.date === todayKey ? "is-today" : ""}" data-edit-day="${d.date}"><span class="cn">${Number(d.date.slice(8))}</span><span class="cd"></span></button>`;
         }).join("")}
       </div>
-      <div style="display:flex;justify-content:center;gap:12px;margin-top:10px;font-size:11px;color:var(--text-muted);">
-        <span><span style="color:var(--meadow-emerald);">●</span> Done</span>
-        <span><span style="color:var(--accent-bright);">●</span> Strength</span>
-        <span><span style="color:var(--sky-cyan);">●</span> Cardio</span>
-        <span><span>●</span> Rest</span>
-      </div>
+      ${mUnlocks.length ? `
+        <div class="cheat-box">
+          <div class="kicker gold" style="margin-bottom:4px;">${months.find((x)=>x.key===activeMonth)?.short} · 3 New Machine Unlocks (Swap Built-in)</div>
+          <div class="small" style="display:grid;gap:3px;">
+            ${mUnlocks.map((u) => `<div>${isMachineMastered(u.machineId) ? "✓" : "🆕"} <strong>${u.machineId} ${escapeHtml(u.moveName)}</strong> <span style="color:var(--text-muted);">(swap: ${escapeHtml(u.familiarName)})</span></div>`).join("")}
+          </div>
+        </div>
+      ` : `<div class="cheat-box"><div class="small" style="color:var(--meadow-emerald);">✓ Independence Phase: All 25 machines mastered — train your 2-muscle split freely.</div></div>`}
     </div>
 
-    <!-- SECONDARY: Clean 3-Phase Roadmap -->
     <div class="card panel-solid">
-      <div class="kicker sky">Secondary · 6-Month Phases</div>
+      <div class="kicker sky">Secondary · 6-Month Split &amp; Mastery</div>
       <div class="phase-roadmap">
         <div class="phase-tile ${cycle.phase <= 1 ? "is-now" : ""}">
           <div class="small" style="font-weight:800;color:var(--accent-bright);">Phase 1 · 1–10 Jan</div>
-          <div style="font-size:13.5px;font-weight:750;margin-top:2px;">Foundation &amp; 21-Day Pass</div>
-          <div class="small">Lower Body &amp; Cardio every alternate day.</div>
+          <div style="font-size:13.5px;font-weight:750;margin-top:2px;">Familiar Foundation &amp; 21-Pass</div>
+          <div class="small">Finish 21-day attendance streak cleanly (16/21 done).</div>
         </div>
         <div class="phase-tile ${cycle.phase === 2 ? "is-now" : ""}">
           <div class="small" style="font-weight:800;color:var(--marigold);">Phase 2 · 11 Jan–28 Feb</div>
-          <div style="font-size:13.5px;font-weight:750;margin-top:2px;">Full Body A / B / C Rhythm</div>
-          <div class="small">3 lifts + 2 cardio days. M15 optional on 10 &amp; 24 Feb.</div>
+          <div style="font-size:13.5px;font-weight:750;margin-top:2px;">2-Muscle Split + 3 Unlocks/mo</div>
+          <div class="small">Chest+Tri · Back+Bi · Legs+Core · Shoulders+Forearms.</div>
         </div>
         <div class="phase-tile ${cycle.phase === 3 ? "is-now" : ""}">
           <div class="small" style="font-weight:800;color:var(--sky-cyan);">Phase 3 · 1 Mar–30 Jun</div>
-          <div style="font-size:13.5px;font-weight:750;margin-top:2px;">Exam-Flex (3 / 4 Alternation)</div>
-          <div class="small">Pick any days keeping 1 non-strength day between lifts.</div>
+          <div style="font-size:13.5px;font-weight:750;margin-top:2px;">Independent Gym Mastery</div>
+          <div class="small">All 25 stations unlocked by Apr; phone stays in pocket.</div>
         </div>
       </div>
     </div>
@@ -896,22 +1193,21 @@ function openDayPlanModal(dateKey) {
   const warnings = checkSchedulingConflicts(dateKey, curSlot, state.workouts, state.planOverrides);
   const done = state.workouts.some((w) => w.date === dateKey && w.status === "completed");
   const slots = [
-    ["A", "1. Chest & Leg Press (A)"],
-    ["B", "2. Pulldown & Squat (B)"],
-    ["C", "3. Row & Chest Press (C)"],
-    ["L1", "Lower Body & Core"],
-    ["R", "Cardio & Mobility"],
+    ["A", "Chest & Triceps"],
+    ["B", "Back & Biceps"],
+    ["C", "Legs & Core"],
+    ["R", "Shoulders & Forearms"],
     ["REST", "Rest Day"]
   ];
   openModal(`
     <div class="modal-head"><h3>${formatLongDate(dateKey)}</h3><button type="button" class="icon-btn" id="m-close">×</button></div>
-    <p class="small" style="margin-bottom:8px;">Current: <strong>${escapeHtml(getSessionTitle(curSlot))}</strong> ${done ? '<span class="badge emerald">✓ Completed</span>' : ""}</p>
+    <p class="small" style="margin-bottom:8px;">Current: <strong>${escapeHtml(getSessionTitle(curSlot))}</strong> ${done ? '<span class="badge emerald">✓ Done</span>' : ""}</p>
     ${warnings.length ? `<div class="small" style="color:var(--marigold);margin-bottom:8px;">⚠ ${escapeHtml(warnings[0])}</div>` : ""}
     <select id="plan-slot-sel" class="input">
-      ${slots.map(([c, l]) => `<option value="${c}" ${curSlot === c || (c === "L1" && curSlot === "L2") ? "selected" : ""}>${escapeHtml(l)}</option>`).join("")}
+      ${slots.map(([c, l]) => `<option value="${c}" ${curSlot === c || (c === "C" && (curSlot === "L1" || curSlot === "L2")) ? "selected" : ""}>${escapeHtml(l)}</option>`).join("")}
     </select>
     <div class="btn-row" style="margin-top:12px;">
-      <button type="button" class="btn btn-primary" id="plan-save-btn">Save Change</button>
+      <button type="button" class="btn btn-primary" id="plan-save-btn">Save</button>
       ${curSlot !== "REST" ? `<button type="button" class="btn btn-sky" id="plan-go-train">Open in Train →</button>` : ""}
     </div>
   `, (sh) => {
@@ -919,8 +1215,7 @@ function openDayPlanModal(dateKey) {
     sh.querySelector("#plan-save-btn").onclick = async () => {
       const val = sh.querySelector("#plan-slot-sel").value;
       const rec = { date: dateKey, slot: val, status: "planned", updatedAt: new Date().toISOString() };
-      state.planOverrides[dateKey] = rec;
-      await safeDbPut("planOverrides", rec);
+      state.planOverrides[dateKey] = rec; await safeDbPut("planOverrides", rec);
       closeModal(); showToast("Updated!"); renderPlan();
     };
     sh.querySelector("#plan-go-train")?.addEventListener("click", () => {
@@ -931,358 +1226,92 @@ function openDayPlanModal(dateKey) {
   });
 }
 
-/* ==================== TAB 3: TRAIN (Zero Timer, Plain Names, Step Sequence, POCO F6 Photos) ==================== */
-function getSequenceItemsForCode(code) {
-  if (code === "R") {
-    return [
-      { key: "tm", step: "01", title: "Treadmill Easy Walk (10 min max)", target: "Comfortable pace · M24", machineId: "M24", moveId: "easy_flat_walk", bodyweight: true, defaultWeight: 0, defaultReps: 10 },
-      { key: "glute", step: "02", title: "Floor Glute Bridge + Heel Taps", target: "2 × 12 light control", machineId: null, moveId: "floor_glute_bridge", bodyweight: true, defaultWeight: 0, defaultReps: 12 },
-      { key: "tech", step: "03", title: "Light Machine Practice (Seated Leg Curl / Calf)", target: "Unloaded practice · M06", machineId: "M06", moveId: "seated_leg_curl", bodyweight: true, defaultWeight: 0, defaultReps: 10 },
-      { key: "bike", step: "04", title: "Light Stationary Bike Spin & Mobility", target: "Easy spin · M04", machineId: "M04", moveId: "easy_flat_walk", bodyweight: true, defaultWeight: 0, defaultReps: 10 }
-    ];
-  }
-  const tmpl = state.training.templates[code] || state.training.templates.A;
-  return tmpl.slots.map((moveId, idx) => {
-    const move = state.training.movements[moveId];
-    const last = getLastSetForMove(moveId);
-    return {
-      key: `${code}_${idx}_${moveId}`,
-      step: String(idx + 1).padStart(2, "0"),
-      moveId,
-      title: move?.name || moveId,
-      target: `${tmpl.defaultSets || 2} sets × ${move?.repsText || "8–10"} reps`,
-      machineId: move?.machineId || null,
-      bodyweight: Boolean(move?.unloadedDefault),
-      defaultWeight: last?.weight != null ? Number(last.weight) : (move?.unloadedDefault ? 0 : 10),
-      defaultReps: last?.reps != null ? Number(last.reps) : (move?.repMin || 10)
-    };
-  });
-}
-
-function renderTrain() {
-  const root = $("#view-train");
-  const todayKey = getTodayKey();
-  const pred = getPredeterminedDaySession(todayKey);
-  const code = state.selectedTrainCode || pred.sessionCode || "A";
-  const items = getSequenceItemsForCode(code);
-
-  if (!state.seqState || state.seqState.code !== code || state.seqState.date !== todayKey) {
-    state.seqState = {
-      id: "seq_draft_v1", date: todayKey, code,
-      overrides: {}, values: {}, doneKeys: []
-    };
-  }
-  const doneSet = new Set(state.seqState.doneKeys || []);
-  const doneCount = items.filter((it) => doneSet.has(it.key)).length;
-  const pct = Math.round((doneCount / Math.max(1, items.length)) * 100);
-  const allDone = doneCount === items.length;
-
-  const sessionChoices = [
-    ["A", "1. Chest & Legs (A)"],
-    ["B", "2. Pulldown & Squat (B)"],
-    ["C", "3. Row & Chest (C)"],
-    ["L1", "Lower Body & Core"],
-    ["R", "Cardio & Mobility"]
-  ];
-
+/* ==================== TAB 5 (LAST): SETTINGS (Look, Glass & Backup) ==================== */
+function renderSettings() {
+  const root = $("#view-settings"), s = state.settings, todayKey = getTodayKey();
   root.innerHTML = `
     <div class="card panel-solid">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <div class="kicker orange" style="margin:0;">${escapeHtml(pred.todayDone ? "Next Workout Sequence" : "Today's Workout Sequence")}</div>
-        <span class="badge ${allDone ? "emerald" : "orange"} tabular" id="tr-count-badge">${doneCount} / ${items.length} Done</span>
+      <div class="kicker orange">Glass &amp; Display</div>
+      <div class="chip-row" style="margin-bottom:8px;">
+        ${[["frosted","Frosted"],["clear","Glass"],["raw","Clear"],["dynamic","Dynamic"],["fav","★ My Fav"]].map(([k,l]) => `<button type="button" class="chip ${s.glassMode===k?"is-active":""}" data-gmode="${k}">${l}</button>`).join("")}
       </div>
-      <h2 style="margin:4px 0 6px;">${escapeHtml(getSessionTitle(code))}</h2>
-      <div class="pbar-track"><div class="pbar-fill ${allDone ? "emerald" : ""}" id="tr-prog-bar" style="width:${Math.max(4, pct)}%"></div></div>
+      <div class="field-grid-2">
+        <div><label class="field-label" for="hm-opacity">Opacity (<span id="hm-op-val">${Math.round(s.glassAlpha * 100)}</span>%)</label><input id="hm-opacity" type="range" min="10" max="85" value="${Math.round(s.glassAlpha * 100)}" style="width:100%;accent-color:var(--accent-bright);" /></div>
+        <div><label class="field-label" for="hm-blur">Blur (<span id="hm-bl-val">${s.glassBlur}</span>px)</label><input id="hm-blur" type="range" min="0" max="24" value="${s.glassBlur}" style="width:100%;accent-color:var(--accent-bright);" /></div>
+      </div>
+      <div class="toggle-row" style="margin-top:6px;"><span>24-hour clock</span><label class="switch"><input type="checkbox" id="hm-24h" ${s.timeFormat==="24h"?"checked":""}><span class="switch-slider"></span></label></div>
+      <div class="toggle-row"><span>Sound bell &amp; PR chimes 🔔</span><label class="switch"><input type="checkbox" id="hm-sound" ${s.soundEffects!==false?"checked":""}><span class="switch-slider"></span></label></div>
+      <button type="button" class="btn btn-sm btn-block" style="margin-top:10px;" id="hm-save-fav">★ Save Current as My Fav</button>
+    </div>
 
-      <div class="chip-scroll" style="margin-top:8px;">
-        ${sessionChoices.map(([c, lbl]) => `<button type="button" class="chip ${c === "R" ? "sky" : ""} ${code === c || (c === "L1" && code === "L2") ? "is-active" : ""}" data-tr-code="${c}">${escapeHtml(lbl)}</button>`).join("")}
+    <div class="card panel-solid">
+      <div class="kicker sky">Backup &amp; Export</div>
+      <p class="small">Keep your workouts, weight curve, and Start/Present photos safe if switching phones or clearing Chrome.</p>
+      <div class="btn-row" style="margin-top:10px;">
+        <button type="button" class="btn btn-primary btn-sm" id="hm-backup-json">Save JSON Backup</button>
+        <button type="button" class="btn btn-sm" id="hm-restore-json">Restore JSON</button>
+        <button type="button" class="btn btn-sm" id="hm-csv">Export CSV</button>
       </div>
     </div>
 
-    <div id="tr-complete-banner">
-    ${allDone ? `
-      <div class="card panel-solid" style="border-color:rgba(52,211,153,0.65);background:rgba(16,40,30,0.72);">
-        <h3 style="color:var(--meadow-emerald);">✓ Workout Complete!</h3>
-        <p class="small" style="margin:4px 0 10px;">Every step in your sequence is saved cleanly to Progress &amp; Calendar.</p>
-        <button type="button" class="btn btn-emerald btn-sm" id="tr-reset-seq">Start Another Sequence</button>
+    <div class="card panel-solid">
+      <div class="kicker">Maintenance</div>
+      <div class="btn-row">
+        <button type="button" class="btn btn-sm" id="hm-redl">Re-sync 4K Offline Kit</button>
+        <button type="button" class="btn btn-danger btn-sm" id="hm-wipe">Erase All Data</button>
       </div>
-    ` : ""}
-    </div>
-
-    <div class="seq-list">
-      ${items.map((it) => {
-        const effMoveId = state.seqState.overrides[it.key] || it.moveId;
-        const moveObj = state.training.movements[effMoveId];
-        const mId = state.seqState.overrides[it.key] ? moveObj?.machineId : it.machineId;
-        const eq = mId ? getMachineObj(mId) : null;
-        const photoUrl = mId ? getMachinePhotoSrc(mId, true) : "";
-        const val = state.seqState.values[it.key] || { weight: it.defaultWeight, reps: it.defaultReps };
-        const isDone = doneSet.has(it.key);
-        const area = getMoveMuscleGroup(effMoveId).primary;
-        const visual = photoUrl
-          ? `<img src="${photoUrl}" alt="${escapeHtml(moveObj?.name || it.title)}" loading="lazy" />`
-          : getMovementDiagramSvg(moveObj?.diagram || "walk");
-
-        return `
-          <div class="seq-card ${isDone ? "is-done" : ""}" data-seq-card="${it.key}">
-            <div class="seq-media ${eq?.isLabelPhoto ? "is-label" : ""}" ${photoUrl ? `data-zoom-img="${photoUrl}" data-zoom-title="${escapeHtml(moveObj?.name || it.title)}"` : ""}>
-              ${visual}
-              <span class="seq-step-badge">Step ${it.step}</span>
-              ${mId ? `<span class="seq-station-badge">${mId} · ${escapeHtml(area)}</span>` : `<span class="seq-station-badge">${escapeHtml(area)}</span>`}
-            </div>
-            <div class="seq-body">
-              <div class="seq-head">
-                <div>
-                  <h3 style="font-size:17px;">${escapeHtml(state.seqState.overrides[it.key] ? (moveObj?.name || it.title) : it.title)}</h3>
-                  <div class="small">${escapeHtml(it.target)} · ${escapeHtml(moveObj?.keyCue || "Move smoothly without pain.")}</div>
-                </div>
-                ${code !== "R" ? `<button type="button" class="pill-btn" data-swap-key="${it.key}" data-move-id="${effMoveId}">Swap</button>` : ""}
-              </div>
-
-              ${!it.bodyweight ? `
-                <div class="seq-controls">
-                  <div class="mini-stepper">
-                    <button type="button" data-sq="${it.key}" data-f="weight" data-d="-2.5">−</button>
-                    <span data-sq-disp="${it.key}:weight">${val.weight} kg</span>
-                    <button type="button" data-sq="${it.key}" data-f="weight" data-d="2.5">+</button>
-                  </div>
-                  <div class="mini-stepper">
-                    <button type="button" data-sq="${it.key}" data-f="reps" data-d="-1">−</button>
-                    <span data-sq-disp="${it.key}:reps">${val.reps} reps</span>
-                    <button type="button" data-sq="${it.key}" data-f="reps" data-d="1">+</button>
-                  </div>
-                </div>
-              ` : `<div style="height:10px;"></div>`}
-
-              <button type="button" class="btn btn-primary btn-block seq-done-btn" data-done-key="${it.key}" data-move-id="${effMoveId}" data-mach-id="${mId || ""}">
-                ${isDone ? "✓ Completed (Tap to undo)" : "✓ Mark Done"}
-              </button>
-            </div>
-          </div>`;
-      }).join("")}
     </div>
   `;
 
-  $$("[data-tr-code]").forEach((b) => {
-    b.onclick = () => { state.selectedTrainCode = b.dataset.trCode; renderTrain(); };
-  });
-  const bindReset = () => $("#tr-reset-seq")?.addEventListener("click", async () => {
-    state.seqState = { id: "seq_draft_v1", date: todayKey, code, overrides: {}, values: {}, doneKeys: [] };
-    await safeDbPut("checkpoint", state.seqState);
-    renderTrain();
-  });
-  bindReset();
-  $$("[data-zoom-img]").forEach((el) => {
-    el.onclick = () => openModal(`<div class="modal-head"><h3>${escapeHtml(el.dataset.zoomTitle)}</h3><button type="button" class="icon-btn" id="m-close">×</button></div><img src="${el.dataset.zoomImg}" style="width:100%;max-height:72dvh;object-fit:contain;border-radius:16px;"/>`, (sh) => { sh.querySelector("#m-close").onclick = closeModal; });
-  });
-  $$("[data-sq]").forEach((btn) => {
-    btn.onclick = () => {
-      const k = btn.dataset.sq, f = btn.dataset.f, d = Number(btn.dataset.d);
-      const item = items.find((x) => x.key === k);
-      const cur = state.seqState.values[k] || { weight: item?.defaultWeight || 0, reps: item?.defaultReps || 10 };
-      cur[f] = Math.max(0, Number((cur[f] + d).toFixed(1)));
-      state.seqState.values[k] = cur;
-      const disp = document.querySelector(`[data-sq-disp="${k}:${f}"]`);
-      if (disp) disp.textContent = f === "weight" ? `${cur[f]} kg` : `${cur[f]} reps`;
-      if (navigator.vibrate) try { navigator.vibrate(4); } catch {}
-      safeDbPut("checkpoint", state.seqState);
+  $$("[data-gmode]").forEach((b) => {
+    b.onclick = async () => {
+      const m = b.dataset.gmode; state.settings.glassMode = m;
+      if (m === "raw") { state.settings.glassAlpha = 0.12; state.settings.glassBlur = 4; }
+      if (m === "clear") { state.settings.glassAlpha = 0.24; state.settings.glassBlur = 8; }
+      if (m === "frosted") { state.settings.glassAlpha = 0.36; state.settings.glassBlur = 14; }
+      if (m === "fav") { state.settings.glassAlpha = state.settings.favAlpha ?? 0.34; state.settings.favBlur = state.settings.favBlur ?? 14; }
+      applyGlassVars(); await safeDbPut("settings", state.settings); renderSettings();
     };
   });
-  $$("[data-swap-key]").forEach((btn) => {
-    btn.onclick = () => {
-      const k = btn.dataset.swapKey, activeIds = items.map((x) => state.seqState.overrides[x.key] || x.moveId);
-      const sub = getSafeBusySubstitute(btn.dataset.moveId, state.training, activeIds);
-      state.seqState.overrides[k] = sub.moveId;
-      safeDbPut("checkpoint", state.seqState);
-      showToast(`Swapped to ${sub.name}`);
-      renderTrain();
+  $("#hm-opacity").oninput = (e) => { state.settings.glassAlpha = Number(e.target.value) / 100; state.settings.glassMode = "custom"; $("#hm-op-val").textContent = e.target.value; applyGlassVars(); };
+  $("#hm-opacity").onchange = () => safeDbPut("settings", state.settings);
+  $("#hm-blur").oninput = (e) => { state.settings.glassBlur = Number(e.target.value); state.settings.glassMode = "custom"; $("#hm-bl-val").textContent = e.target.value; applyGlassVars(); };
+  $("#hm-blur").onchange = () => safeDbPut("settings", state.settings);
+  $("#hm-24h").onchange = async (e) => { state.settings.timeFormat = e.target.checked ? "24h" : "12h"; await safeDbPut("settings", state.settings); renderSettings(); };
+  $("#hm-sound").onchange = async (e) => { state.settings.soundEffects = e.target.checked; await safeDbPut("settings", state.settings); if (e.target.checked) playChime("done"); showToast(e.target.checked ? "Chimes ON 🔔" : "Silent mode"); };
+  $("#hm-save-fav").onclick = async () => { state.settings.favAlpha = state.settings.glassAlpha; state.settings.favBlur = state.settings.glassBlur; state.settings.glassMode = "fav"; applyGlassVars(); await safeDbPut("settings", state.settings); showToast("Saved ★ My Fav"); renderSettings(); };
+  $("#hm-backup-json").onclick = async () => { const bk = await exportFullBackup({ includeImages: true }); downloadTextFile(`gym2027-backup-${todayKey}.json`, JSON.stringify(bk)); state.settings.lastBackupAt = new Date().toISOString(); await safeDbPut("settings", state.settings); showToast("Backup downloaded!"); };
+  $("#hm-csv").onclick = () => downloadTextFile("gym2027-workouts.csv", buildCsv(["date","sessionCode","status","completedSets","note"], state.workouts.map((w) => [w.date,w.sessionCode,w.status,w.completedSets,w.note])), "text/csv");
+  $("#hm-restore-json").onclick = () => {
+    const inp = $("#hidden-json-import"); inp.value = "";
+    inp.onchange = async () => {
+      const f = inp.files?.[0]; if (!f) return;
+      try {
+        const parsed = JSON.parse(await f.text()), check = validateBackupObject(parsed);
+        if (!check.ok) { showToast(`Invalid: ${check.errors[0]}`); return; }
+        await importBackupObject(parsed, "merge"); await loadUserRecords(); renderSettings(); showToast("Backup restored ✓");
+      } catch { showToast("Invalid JSON file."); }
     };
-  });
-  $$("[data-done-key]").forEach((btn) => {
-    btn.onclick = async () => {
-      const k = btn.dataset.doneKey, moveId = btn.dataset.moveId, machId = btn.dataset.machId || null;
-      const doneArr = new Set(state.seqState.doneKeys || []);
-      const cardEl = document.querySelector(`[data-seq-card="${k}"]`);
-      const wasDone = doneArr.has(k);
-
-      if (wasDone) {
-        doneArr.delete(k);
-        state.seqState.doneKeys = Array.from(doneArr);
-        cardEl?.classList.remove("is-done");
-        btn.textContent = "✓ Mark Done";
-      } else {
-        doneArr.add(k);
-        state.seqState.doneKeys = Array.from(doneArr);
-        cardEl?.classList.add("is-done");
-        btn.textContent = "✓ Completed (Tap to undo)";
-
-        const item = items.find((x) => x.key === k);
-        const val = state.seqState.values[k] || { weight: item?.defaultWeight || 0, reps: item?.defaultReps || 10 };
-        if (!item?.bodyweight) {
-          const setRec = {
-            id: uid("set"), workoutId: `seq_${todayKey}_${code}`, date: todayKey, moveId,
-            moveName: state.training.movements[moveId]?.name || item?.title || moveId,
-            machineId: machId, setNum: 1, weight: val.weight, reps: val.reps, rir: 2,
-            formControlled: true, loggedAt: new Date().toISOString()
-          };
-          await safeDbPut("sets", setRec);
-          state.sets.push(setRec);
-        }
-        if (navigator.vibrate) try { navigator.vibrate(10); } catch {}
-      }
-
-      const newCount = items.filter((it) => doneArr.has(it.key)).length;
-      const newPct = Math.round((newCount / Math.max(1, items.length)) * 100);
-      const isComplete = newCount === items.length;
-      const badge = $("#tr-count-badge"), bar = $("#tr-prog-bar"), banner = $("#tr-complete-banner");
-      if (badge) { badge.textContent = `${newCount} / ${items.length} Done`; badge.className = `badge ${isComplete ? "emerald" : "orange"} tabular`; }
-      if (bar) { bar.style.width = `${Math.max(4, newPct)}%`; bar.className = `pbar-fill ${isComplete ? "emerald" : ""}`; }
-
-      await safeDbPut("checkpoint", state.seqState);
-
-      if (isComplete && !wasDone) {
-        const wRec = {
-          id: `seq_${todayKey}_${code}`, date: todayKey, sessionCode: code, durationMode: "regular",
-          status: "completed", timeOfDay: getAutoTimeOfDay(), completedSets: items.length,
-          note: `${getSessionTitle(code)} completed`, completedAt: new Date().toISOString()
-        };
-        await safeDbPut("workouts", wRec);
-        state.workouts = state.workouts.filter((w) => w.id !== wRec.id);
-        state.workouts.push(wRec);
-        if (banner) {
-          banner.innerHTML = `<div class="card panel-solid" style="border-color:rgba(52,211,153,0.65);background:rgba(16,40,30,0.72);"><h3 style="color:var(--meadow-emerald);">✓ Workout Complete!</h3><p class="small" style="margin:4px 0 10px;">Every step in your sequence is saved cleanly to Progress &amp; Calendar.</p><button type="button" class="btn btn-emerald btn-sm" id="tr-reset-seq">Start Another Sequence</button></div>`;
-          bindReset();
-        }
-        launchHeartBurst();
-        showToast("All done! Session saved 🎉");
-      } else if (!isComplete && banner) {
-        banner.innerHTML = "";
-      }
-    };
-  });
+    inp.click();
+  };
+  $("#hm-redl").onclick = () => { localStorage.removeItem(OFFLINE_CACHE_FLAG); runOfflinePreloader(() => switchTab("train"), true); };
+  $("#hm-wipe").onclick = async () => { if (confirm("Erase ALL local data and reset?") && confirm("Are you 100% sure?")) { await deleteAllData(); location.reload(); } };
 }
 
-/* ==================== TAB 4: MACHINES (Simple, Visual, Zero Text Wall) ==================== */
-function renderMachineCardsHtml() {
-  const q = state.machineSearch.trim().toLowerCase();
-  const list = state.equipment.machines.filter((m) => (state.machineCategory === "All" || m.category === state.machineCategory) && (!q || `${m.id} ${m.name} ${m.trainedArea}`.toLowerCase().includes(q)));
-  return list.map((m) => {
-    const meta = getMachineMeta(m.id);
-    return `
-      <button type="button" class="machine-card" data-open-machine="${m.id}">
-        <div class="machine-card-img ${m.isLabelPhoto ? "is-label" : ""}">
-          <img src="${getMachinePhotoSrc(m.id, false)}" alt="${escapeHtml(m.name)}" loading="lazy" decoding="async" />
-          <span class="seq-step-badge">${m.id}</span>
-          ${meta.familiarity > 0 ? `<span class="seq-station-badge">Lvl ${meta.familiarity}/4</span>` : ""}
-        </div>
-        <div class="machine-card-info">
-          <div style="min-width:0;">
-            <div style="font-size:15px;font-weight:820;line-height:1.2;">${escapeHtml(m.name)}</div>
-            <div class="small">${escapeHtml(m.trainedArea)}</div>
-          </div>
-          <span class="badge orange">Open</span>
-        </div>
-      </button>`;
-  }).join("");
-}
-
-function renderMachines() {
-  const root = $("#view-machines");
-  const cats = ["All", ...state.equipment.categories];
-
-  root.innerHTML = `
-    <div class="card panel-solid">
-      <div class="kicker orange">Gym Machines · M01–M25</div>
-      <input id="eq-search" class="input" placeholder="Search chest, leg, cable, M15…" value="${escapeHtml(state.machineSearch)}" />
-      <div class="chip-scroll" style="margin-top:8px;">
-        ${cats.map((c) => `<button type="button" class="chip ${state.machineCategory === c ? "is-active" : ""}" data-eq-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join("")}
-      </div>
-    </div>
-
-    <div class="machine-grid" id="eq-grid-list">${renderMachineCardsHtml()}</div>
-  `;
-  const bindCards = () => $$("[data-open-machine]").forEach((b) => { b.onclick = () => openMachineModal(b.dataset.openMachine); });
-  bindCards();
-  $("#eq-search").oninput = (e) => { state.machineSearch = e.target.value; $("#eq-grid-list").innerHTML = renderMachineCardsHtml(); bindCards(); };
-  $$("[data-eq-cat]").forEach((b) => { b.onclick = () => { state.machineCategory = b.dataset.eqCat; renderMachines(); }; });
-}
-
-function openMachineModal(id) {
-  const m = getMachineObj(id); if (!m) return;
-  const meta = getMachineMeta(id), fullSrc = getMachinePhotoSrc(id, true);
-  openModal(`
-    <div class="modal-head"><div><div class="kicker orange">${m.id} · ${escapeHtml(m.trainedArea)}</div><h3>${escapeHtml(m.name)}</h3></div><button type="button" class="icon-btn" id="m-close">×</button></div>
-    <img src="${fullSrc}" alt="${escapeHtml(m.name)}" style="width:100%;max-height:300px;object-fit:contain;background:#120b0e;border-radius:16px;margin-bottom:10px;" />
-    <p class="small" style="margin-bottom:10px;"><strong>Quick tip:</strong> ${escapeHtml(m.setupAction)}</p>
-    <label class="field-label">Familiarity</label>
-    <div class="chip-row">
-      ${[0,1,2,3,4].map((v) => `<button type="button" class="chip ${Number(meta.familiarity) === v ? "is-active" : ""}" data-fam-v="${v}">${v === 0 ? "New" : `Lvl ${v}`}</button>`).join("")}
-    </div>
-    <label class="field-label" for="eq-seat" style="margin-top:8px;">Saved Weight / Pin / Seat Note</label>
-    <input id="eq-seat" class="input" value="${escapeHtml(meta.settings || "")}" placeholder="e.g. Seat 4 · 15 kg" />
-    <div class="btn-row" style="margin-top:12px;">
-      <button type="button" class="btn btn-primary" id="eq-save">Save</button>
-      <button type="button" class="btn btn-sm" id="eq-rep-img">Replace Photo</button>
-    </div>
-  `, (sh) => {
-    sh.querySelector("#m-close").onclick = closeModal;
-    let fam = Number(meta.familiarity) || 0;
-    sh.querySelectorAll("[data-fam-v]").forEach((b) => {
-      b.onclick = () => { fam = Number(b.dataset.famV); sh.querySelectorAll("[data-fam-v]").forEach((x) => x.classList.toggle("is-active", Number(x.dataset.famV) === fam)); };
-    });
-    sh.querySelector("#eq-save").onclick = async () => {
-      const upd = { ...meta, id, familiarity: fam, settings: sh.querySelector("#eq-seat").value.trim() };
-      state.equipmentMeta[id] = upd; await safeDbPut("equipmentMeta", upd);
-      closeModal(); showToast(`${id} saved`); renderMachines();
-    };
-    sh.querySelector("#eq-rep-img").onclick = () => triggerLocalPhotoUpload(`machine_${id}`, "machine");
-  });
-}
-
-function triggerLocalPhotoUpload(photoId, kind) {
-  const inp = $("#hidden-photo-input"); inp.value = "";
+function triggerTransformPhotoUpload(slotId) {
+  const inp = $("#hidden-photo-input"); if (!inp) return;
+  inp.value = "";
   inp.onchange = async () => {
     const file = inp.files?.[0]; if (!file) return;
-    const rec = { id: photoId, kind, date: getTodayKey(), blob: file, mime: file.type, updatedAt: new Date().toISOString() };
+    const rec = { id: slotId, kind: "transform", date: getTodayKey(), blob: file, mime: file.type, updatedAt: new Date().toISOString() };
     await safeDbPut("photos", rec);
-    state.photos = state.photos.filter((p) => p.id !== photoId); state.photos.push(rec);
-    const oldUrl = state.photoUrls.get(photoId); if (oldUrl) URL.revokeObjectURL(oldUrl);
-    state.photoUrls.set(photoId, URL.createObjectURL(file));
-    showToast("Photo saved privately ✓");
-    if (kind === "machine") openMachineModal(photoId.replace("machine_", ""));
-    else renderProgressTab($("#view-progress"), state, getProgressCtx());
+    state.photos = state.photos.filter((p) => p.id !== slotId); state.photos.push(rec);
+    const oldUrl = state.photoUrls.get(slotId); if (oldUrl) URL.revokeObjectURL(oldUrl);
+    state.photoUrls.set(slotId, URL.createObjectURL(file));
+    showToast(slotId === "photo_before" ? "Start photo saved ✓" : "Present photo saved ✓");
+    renderProgressTab($("#view-progress"), state, getProgressCtx());
   };
   inp.click();
-}
-
-/* ==================== Shared Modals (Tape Measurements + Workout Detail) ==================== */
-function openCheckInModal(dateKey, isMonthly) {
-  openModal(`
-    <div class="modal-head"><h3>Body &amp; Tape Log</h3><button type="button" class="icon-btn" id="m-close">×</button></div>
-    <div class="field-grid-2">
-      <div><label class="field-label" for="ci-w">Weight (kg)</label><input id="ci-w" class="input" type="number" step="0.1" value="${state.quickWeightDraft || 79.1}"/></div>
-      <div><label class="field-label" for="ci-navel">Navel Waist (cm)</label><input id="ci-navel" class="input" type="number" step="0.1" placeholder="98"/></div>
-      <div><label class="field-label" for="ci-chest">Chest (cm)</label><input id="ci-chest" class="input" type="number" step="0.1"/></div>
-      <div><label class="field-label" for="ci-sh">Shoulders (cm)</label><input id="ci-sh" class="input" type="number" step="0.1"/></div>
-      <div><label class="field-label" for="ci-neck">Neck (cm)</label><input id="ci-neck" class="input" type="number" step="0.1"/></div>
-      <div><label class="field-label" for="ci-arm">Upper Arm (cm)</label><input id="ci-arm" class="input" type="number" step="0.1"/></div>
-    </div>
-    <button type="button" class="btn btn-primary btn-block" style="margin-top:12px;" id="ci-save">Save Measurements ✓</button>
-  `, (sh) => {
-    sh.querySelector("#m-close").onclick = closeModal;
-    const num = (sel) => { const v = sh.querySelector(sel).value.trim(); return v === "" ? null : Number(v); };
-    sh.querySelector("#ci-save").onclick = async () => {
-      const rec = {
-        id: uid("meas"), date: dateKey, type: isMonthly ? "monthly" : "weekly",
-        weightKg: num("#ci-w"), heightCm: state.profile.baseline.heightCm || 170,
-        waistNavelCm: num("#ci-navel"), chestCm: num("#ci-chest"),
-        shouldersCm: num("#ci-sh"), neckCm: num("#ci-neck"), upperArmCm: num("#ci-arm"),
-        savedAt: new Date().toISOString()
-      };
-      await safeDbPut("measurements", rec); state.measurements.push(rec); state.measurements.sort((a, b) => a.date.localeCompare(b.date));
-      closeModal(); showToast("Measurements saved!"); renderTab(state.activeTab);
-    };
-  });
 }
 
 function openWorkoutDetailModal(workoutId) {
@@ -1305,7 +1334,52 @@ function openWorkoutDetailModal(workoutId) {
   });
 }
 
-/* ==================== Verbatim Resume Heart Burst & Live Clock ==================== */
+/* ==================== Verbatim Resume Heart Burst, Confetti, Chimes & Clock ==================== */
+let _audioCtx = null;
+function playChime(kind = "done") {
+  if (state.settings.soundEffects === false) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!_audioCtx) _audioCtx = new AC();
+    if (_audioCtx.state === "suspended") _audioCtx.resume().catch(() => {});
+    const now = _audioCtx.currentTime;
+    const seq = kind === "pr" ? [523.25, 659.25, 783.99, 1046.5] : (kind === "egg" ? [587.33, 880] : [523.25, 783.99]);
+    seq.forEach((freq, i) => {
+      const osc = _audioCtx.createOscillator(), gain = _audioCtx.createGain();
+      osc.type = "sine"; osc.frequency.setValueAtTime(freq, now + i * 0.08);
+      gain.gain.setValueAtTime(0.0001, now + i * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + i * 0.08 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.08 + 0.28);
+      osc.connect(gain); gain.connect(_audioCtx.destination);
+      osc.start(now + i * 0.08); osc.stop(now + i * 0.08 + 0.30);
+    });
+  } catch {}
+}
+
+function launchConfettiBurst() {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+  const burst = document.createElement("div");
+  const colors = ["#fbbf24", "#fb923c", "#34d399", "#38bdf8", "#f472b6"];
+  burst.className = "heart-burst";
+  for (let i = 0; i < 42; i++) {
+    const piece = document.createElement("span");
+    const angle = (Math.PI * 2 * i) / 42 + (Math.random() - 0.5) * 0.3;
+    const distance = 120 + Math.random() * 680;
+    piece.className = "confetti-piece";
+    piece.style.setProperty("--heart-color", colors[i % colors.length]);
+    piece.style.setProperty("--c-w", `${6 + Math.random() * 6}px`);
+    piece.style.setProperty("--c-h", `${9 + Math.random() * 8}px`);
+    piece.style.setProperty("--heart-x", `${Math.cos(angle) * distance}px`);
+    piece.style.setProperty("--heart-y", `${Math.sin(angle) * distance}px`);
+    piece.style.setProperty("--heart-rotate", `${-260 + Math.random() * 520}deg`);
+    piece.style.animationDelay = `${Math.random() * 0.12}s`;
+    burst.appendChild(piece);
+  }
+  document.body.appendChild(burst);
+  window.setTimeout(() => burst.remove(), 1600);
+}
+
 function launchHeartBurst() {
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
   const burst = document.createElement("div");
@@ -1353,17 +1427,31 @@ async function boot() {
   initMobileDock();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
   $$(".desk-nav-btn").forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
-  $("#brand-home").onclick = () => switchTab("home");
-  $("#btn-glass-mode").onclick = cycleGlassMode;
-  $("#btn-jump-look").onclick = () => {
-    if (state.activeTab !== "home") switchTab("home", { keepScroll: true });
-    setTimeout(() => document.getElementById("look-backup-section")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+  let brandTaps = 0, brandTapTimer = 0;
+  const brandBtn = $("#brand-home");
+  brandBtn.querySelector(".brand-title")?.insertAdjacentHTML("afterend", ` <span class="beast-tag">🔥 BEAST</span>`);
+  brandBtn.onclick = () => {
+    brandTaps++;
+    clearTimeout(brandTapTimer);
+    brandTapTimer = setTimeout(() => { brandTaps = 0; }, 900);
+    if (brandTaps >= 3) {
+      brandTaps = 0;
+      state.beastMode = !state.beastMode;
+      document.querySelector(".topbar")?.classList.toggle("is-beast", state.beastMode);
+      playChime("pr");
+      launchConfettiBurst();
+      showToast(state.beastMode ? "🔥 BEAST MODE ON — IIM Indore 12 Apr!" : "Calm mode restored ✓");
+      return;
+    }
+    switchTab("train");
   };
+  $("#btn-glass-mode").onclick = cycleGlassMode;
   $("#love-easter-egg").onclick = () => { launchHeartBurst(); window.scrollTo({ top: 0, behavior: "smooth" }); };
   $("#back-to-top").onclick = () => { launchHeartBurst(); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
   const finishBoot = () => {
-    renderHome(); syncDock("home"); startClockLoop();
+    switchTab("train", { keepScroll: true });
+    startClockLoop();
   };
   if (!(await isPasscodeUnlocked())) setupPasscodeGate(finishBoot);
   else runOfflinePreloader(finishBoot, false);
