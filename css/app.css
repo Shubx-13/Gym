@@ -26,6 +26,7 @@ button, [role="button"], .chip, .pill-btn, .icon-btn, .desk-nav-btn, .mob-dock-i
 html {
   margin: 0; padding: 0; font-size: 16px; color-scheme: dark;
   background: var(--bg-obsidian); -webkit-text-size-adjust: 100%; scroll-behavior: smooth;
+  scroll-padding-bottom: 108px;
 }
 body {
   margin: 0; padding: 0; min-height: 100dvh;
@@ -508,7 +509,8 @@ p.muted { color: var(--text-secondary); margin: 4px 0 0; font-size: 13.5px; }
   font-size: 11px; font-weight: 820; background: rgba(16, 10, 14, 0.80); color: var(--sky-cyan);
   border: 1px solid rgba(56, 189, 248, 0.45); backdrop-filter: blur(8px);
 }
-.seq-body { padding: 13px 14px 14px; }
+.seq-body { padding: 13px 14px 14px; background: rgba(14, 9, 12, 0.42); }
+.seq-body h3, .seq-body .small { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55); }
 .seq-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .seq-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .mini-stepper {

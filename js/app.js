@@ -22,8 +22,8 @@ import { initLiveWallpaper } from "./wallpaper.js";
 import { renderProgressTab } from "./progress.js";
 
 const PASSCODE = "13713";
-const MEDIA_VER = "4k7";
-const OFFLINE_CACHE_FLAG = "gym2027_offline_ready_v7";
+const MEDIA_VER = "4k8";
+const OFFLINE_CACHE_FLAG = "gym2027_offline_ready_v8";
 const EXAM_TARGET_MS = Date.parse("2027-04-12T09:00:00+05:30");
 
 const QUOTES = [
@@ -301,9 +301,9 @@ async function runOfflinePreloader(onDone, force = false) {
   if (!force && localStorage.getItem(OFFLINE_CACHE_FLAG) === "1") { finishLoader(onDone); return; }
 
   const oldKeys = await caches.keys().catch(() => []);
-  await Promise.all(oldKeys.filter((k) => k.startsWith("gym2027-") && !k.endsWith("-v7")).map((k) => caches.delete(k)));
-  const shellCache = await caches.open("gym2027-shell-v7").catch(() => null);
-  const mediaCache = await caches.open("gym2027-media-v7").catch(() => null);
+  await Promise.all(oldKeys.filter((k) => k.startsWith("gym2027-") && !k.endsWith("-v8")).map((k) => caches.delete(k)));
+  const shellCache = await caches.open("gym2027-shell-v8").catch(() => null);
+  const mediaCache = await caches.open("gym2027-media-v8").catch(() => null);
   let done = 0, bytes = 0, failed = [];
   const t0 = performance.now();
 
@@ -796,7 +796,8 @@ function renderTrain() {
           const area = getMoveMuscleGroup(effMoveId).primary;
           const isUnlockActive = Boolean(it.unlockInfo && !draft.overrides[it.key]);
           const isShoulderCare = ["M14", "M21", "M22"].includes(mId || "");
-          const isTreadmill = effMoveId === "m24_treadmill";
+          const isTreadmill = effMoveId === "treadmill_10m";
+          const mNote = mId ? (getMachineMeta(mId).settings || "").trim() : "";
           const visual = photoUrl
             ? `<img src="${photoUrl}" alt="${escapeHtml(moveObj?.name || it.title)}" />`
             : getMovementDiagramSvg(moveObj?.diagram || "glute_bridge");
@@ -827,6 +828,7 @@ function renderTrain() {
                       ${isPr ? `<span class="last-lift-chip is-pr">🏆 NEW PR!</span>` : ""}
                       ${isTreadmill ? `<span class="last-lift-chip" style="color:#fde68a;">🏃 10 min Max Cap</span>` : ""}
                       ${isShoulderCare ? `<span class="last-lift-chip" style="color:#bae6fd;">🛡 Shoulder-safe depth</span>` : ""}
+                      ${mId ? `<button type="button" class="last-lift-chip" style="cursor:pointer;font-family:inherit;" data-mach-note="${mId}">${mNote ? `🪑 ${escapeHtml(mNote)}` : "🪑 Setup / Pin"}</button>` : ""}
                     </div>
                   </div>
                   <button type="button" class="pill-btn" data-swap-key="${it.key}" data-move-id="${effMoveId}">Busy?</button>
@@ -874,7 +876,7 @@ function renderTrain() {
   $("#tr-cheat-toggle").onclick = () => { state.cheatSheetMode = !state.cheatSheetMode; renderTrain(); };
   $$("[data-tr-code]").forEach((b) => { b.onclick = () => { state.selectedTrainCode = b.dataset.trCode; renderTrain(); }; });
 
-  const completeAll = async () => {
+  const completeAll = async (opts = {}) => {
     const wRec = {
       id: `seq_${todayKey}_${code}`, date: todayKey, sessionCode: code, durationMode: "regular",
       status: "completed", timeOfDay: getAutoTimeOfDay(), completedSets: items.length,
@@ -883,9 +885,11 @@ function renderTrain() {
     await safeDbPut("workouts", wRec);
     state.workouts = state.workouts.filter((w) => w.id !== wRec.id);
     state.workouts.push(wRec);
-    playChime("pr");
+    if (!opts.silent) {
+      playChime("pr");
+      launchConfettiBurst();
+    }
     launchHeartBurst();
-    launchConfettiBurst();
     showToast("Workout Done! Logged cleanly 🎉");
   };
 
@@ -908,6 +912,7 @@ function renderTrain() {
   $$("[data-zoom-img]").forEach((el) => {
     el.onclick = () => openModal(`<div class="modal-head"><h3>${escapeHtml(el.dataset.zoomTitle)} · 4K</h3><button type="button" class="icon-btn" id="m-close">×</button></div><img src="${el.dataset.zoomImg}" style="width:100%;max-height:76dvh;object-fit:contain;border-radius:16px;"/>`, (sh) => { sh.querySelector("#m-close").onclick = closeModal; });
   });
+  $$("[data-mach-note]").forEach((btn) => { btn.onclick = () => openMachineModal(btn.dataset.machNote); });
   $$("[data-fam-swap]").forEach((btn) => {
     btn.onclick = () => {
       draft.overrides[btn.dataset.famSwap] = btn.dataset.famId;
@@ -1016,7 +1021,7 @@ function renderTrain() {
       await safeDbPut("checkpoint", state.seqState);
 
       if (isComplete && !wasDone) {
-        await completeAll();
+        await completeAll({ silent: beatPr });
         if (banner) {
           banner.innerHTML = `<div class="card panel-solid" style="border-color:rgba(52,211,153,0.65);background:rgba(16,40,30,0.72);"><h3 style="color:var(--meadow-emerald);">✓ Workout Complete!</h3><p class="small" style="margin:4px 0 10px;">${escapeHtml(finisherMsg)}</p><div class="btn-row"><button type="button" class="btn btn-sky btn-sm" id="tr-stamp-att">✓ Stamp Attendance (+1)</button><button type="button" class="btn btn-emerald btn-sm" id="tr-reset-seq">New Sequence</button></div></div>`;
           bindBannerActions();
@@ -1071,10 +1076,12 @@ function renderMachines() {
 function openMachineModal(id) {
   const m = getMachineObj(id); if (!m) return;
   const meta = getMachineMeta(id), fullSrc = getMachinePhotoSrc(id);
+  const lastOnMachine = state.sets.filter((s) => s.machineId === id).sort((a, b) => (b.loggedAt || "").localeCompare(a.loggedAt || ""))[0] || null;
   openModal(`
     <div class="modal-head"><div><div class="kicker orange">${m.id} · ${escapeHtml(m.category)}</div><h3>${escapeHtml(m.name)}</h3></div><button type="button" class="icon-btn" id="m-close">×</button></div>
     <img src="${fullSrc}" alt="${escapeHtml(m.name)}" style="width:100%;max-height:58dvh;object-fit:contain;background:#120b0e;border-radius:16px;margin-bottom:10px;" />
-    <p class="small" style="margin-bottom:10px;"><strong>Setup tip:</strong> ${escapeHtml(m.setupAction)}</p>
+    <p class="small" style="margin-bottom:8px;"><strong>Setup tip:</strong> ${escapeHtml(m.setupAction)}</p>
+    ${lastOnMachine ? `<p class="small" style="color:#fde68a;margin-bottom:8px;"><strong>Last logged:</strong> ${lastOnMachine.weight ?? "BW"} kg × ${lastOnMachine.reps} reps (${formatShortDate(lastOnMachine.date)})</p>` : ""}
     <div class="toggle-row"><span><strong>I know this machine cleanly ✓</strong></span><label class="switch"><input type="checkbox" id="eq-known" ${isMachineMastered(id) ? "checked" : ""}><span class="switch-slider"></span></label></div>
     <label class="field-label" for="eq-seat" style="margin-top:8px;">Saved Pin / Weight Note</label>
     <input id="eq-seat" class="input" value="${escapeHtml(meta.settings || "")}" placeholder="e.g. Seat 4 · 15 kg" />
@@ -1087,7 +1094,7 @@ function openMachineModal(id) {
       const fam = sh.querySelector("#eq-known").checked ? 4 : 0;
       const upd = { ...meta, id, familiarity: fam, settings: sh.querySelector("#eq-seat").value.trim() };
       state.equipmentMeta[id] = upd; await safeDbPut("equipmentMeta", upd);
-      closeModal(); showToast(`${id} saved`); renderMachines();
+      closeModal(); showToast(`${id} saved`); renderTab(state.activeTab);
     };
   });
 }

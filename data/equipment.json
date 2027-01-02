@@ -3,23 +3,23 @@
     "familiarityScale":  [
                              {
                                  "level":  0,
-                                 "label":  "0 Â· Never tried"
+                                 "label":  "0 · Never tried"
                              },
                              {
                                  "level":  1,
-                                 "label":  "1 Â· Observed"
+                                 "label":  "1 · Observed"
                              },
                              {
                                  "level":  2,
-                                 "label":  "2 Â· Tried, need help"
+                                 "label":  "2 · Tried, need help"
                              },
                              {
                                  "level":  3,
-                                 "label":  "3 Â· Comfortable alone"
+                                 "label":  "3 · Comfortable alone"
                              },
                              {
                                  "level":  4,
-                                 "label":  "4 Â· Confident setup \u0026 form"
+                                 "label":  "4 · Confident setup \u0026 form"
                              }
                          ],
     "loadBases":  [
@@ -95,7 +95,7 @@
                          "trainedArea":  "Chest, triceps",
                          "experienceTag":  "Used",
                          "driveComment":  "Bench barbell up down 2.5kg+2.5kg 10reps 3sets can do",
-                         "record":  "You reported 3 Ã— 10 with 2.5 kg per side + unknown bar weight.",
+                         "record":  "You reported 3 × 10 with 2.5 kg per side + unknown bar weight.",
                          "setupAction":  "Use a spotter or correctly set safeties. Leave solo barbell pressing out for now.",
                          "isLabelPhoto":  false,
                          "isDualMachine":  false,
@@ -508,7 +508,7 @@
                          "trainedArea":  "Full body",
                          "experienceTag":  "Hold",
                          "driveComment":  "Pull up and the barbell I use to do squats eith 2.5kg each side",
-                         "record":  "You used 2.5 kg per side + unknown bar for squats and hung 10â€“15 s historically.",
+                         "record":  "You used 2.5 kg per side + unknown bar for squats and hung 10–15 s historically.",
                          "setupAction":  "Pause back-loaded squats and hangs. Review bar placement and safety rails with a trainer.",
                          "isLabelPhoto":  false,
                          "isDualMachine":  true,

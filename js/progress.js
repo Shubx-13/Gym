@@ -285,8 +285,9 @@ export function renderProgressTab(root, state, ctx) {
 
   root.querySelector("#ql-save-weight").onclick = async () => {
     const val = Number(state.quickWeightDraft.toFixed(1));
-    const rec = { id: `meas_${Date.now()}`, date: todayKey, type: "weekly", weightKg: val, savedAt: new Date().toISOString() };
+    const rec = { id: `meas_${todayKey}`, date: todayKey, type: "weekly", weightKg: val, savedAt: new Date().toISOString() };
     await ctx.safeDbPut("measurements", rec);
+    state.measurements = state.measurements.filter((m) => !(m.date === todayKey && m.type === "weekly") && m.id !== rec.id);
     state.measurements.push(rec);
     state.measurements.sort((a, z) => a.date.localeCompare(z.date));
     if (navigator.vibrate) try { navigator.vibrate([12, 30, 12]); } catch {}
